@@ -18,6 +18,7 @@ export interface SceneInput {
   objectIds: string[];
   playerId: string | null;
   timeLabel?: string | null;
+  scenario?: { name: string; summary: string } | null;
 }
 
 /** What the app already keeps about the scene, read through the chat context. */
@@ -103,7 +104,8 @@ export function buildSceneCore(input: {
       ...(scene.timeLabel ? [`Time: ${scene.timeLabel}`] : []),
       `Present: ${present.map(id => view.nameOf(id) ?? 'Unnamed').join(', ') || 'None'}`,
       `Nearby: ${nearby.map(id => view.nameOf(id) ?? 'Unnamed').join(', ') || 'None'}. Presence alone does not mean they noticed or learned what happened.`,
-      `Objects here: ${scene.objectIds.map(id => view.nameOf(id) ?? 'Unnamed').join(', ') || 'None'}`
+      `Objects here: ${scene.objectIds.map(id => view.nameOf(id) ?? 'Unnamed').join(', ') || 'None'}`,
+      ...(scene.scenario ? [`Opening situation, set by the author (what is happening as the story opens, not Worldbuild canon): ${[scene.scenario.name, scene.scenario.summary].filter(Boolean).join('. ')}`] : [])
     ].join('\n')
   });
 

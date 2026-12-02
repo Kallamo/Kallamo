@@ -67,6 +67,16 @@ describe('Need-driven context assembly', () => {
     expect(result.report.needs.map(need => need.kind).sort()).toEqual(['entity', 'open', 'rule']);
   });
 
+  test('the opening Scenario frames the scene, and is gone once it is closed', async () => {
+    const run = (scenario: SceneInput['scenario']) => assembleContext({
+      db, workspaceId: WORKSPACE, mode: 'roleplay', request: 'I look around.', lastReply: '',
+      scene: { ...scene, scenario }, ceiling: 20000, estimateTokens: estimate, source
+    });
+    expect((await run({ name: 'Siege at dawn', summary: 'The walls are breached.' })).context)
+      .toContain('not Worldbuild canon): Siege at dawn. The walls are breached.');
+    expect((await run(null)).context).not.toContain('Opening situation');
+  });
+
   test('a name the turn does not write and no need asks for stays out', async () => {
     const result = await assembleContext({
       db, workspaceId: WORKSPACE, mode: 'roleplay', request: 'I strike the iron.', lastReply: '',

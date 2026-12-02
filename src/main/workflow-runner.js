@@ -59,6 +59,7 @@ const { buildNarrativeOptionPalette } = require('./features/worldbuild/narrative
 const { createEntityUpdateState } = require('./features/worldbuild/entity-update-state');
 const { createStoryCoverage } = require('./features/worldbuild/entity-update-coverage');
 const { shouldStopEntityUpdates } = require('./features/worldbuild/entity-update-resilience');
+const { closeScenarioOpening, openingScenario } = require('./features/narrative/scenario-opening');
 const { NARRATIVE_TRIAGE_SCHEMA, NARRATIVE_MECHANICS_SCHEMA, NARRATIVE_STORY_SCHEMA } = require('../../dist-main/main/features/narrative/narrative-state-schema');
 const {
     describeLocationChain, findReachableLocations, inferLocationSizes, isNestedLocation, loadLocationChain, locationSizesOf, travelCategory
@@ -2576,7 +2577,8 @@ function roleplaySceneInput(workspaceId) {
         const { RoleplaySystem } = require('../../dist-main/main/features/narrative/roleplay-system');
         const roleplay = new RoleplaySystem(db);
         const scene = roleplay.getScene(workspaceId);
-        const playerId = roleplay.getSettings(workspaceId)?.playerEntityId || null;
+        const settings = roleplay.getSettings(workspaceId);
+        const playerId = settings?.playerEntityId || null;
         if (!scene && !playerId) return null;
         return {
             locationId: scene?.locationId || null,
@@ -2584,7 +2586,8 @@ function roleplaySceneInput(workspaceId) {
             possibleObserverIds: scene?.possibleObserverIds || [],
             nearbyIds: scene?.nearbyIds || [],
             objectIds: scene?.objectIds || [],
-            playerId
+            playerId,
+            scenario: openingScenario(db, workspaceId, settings)
         };
     } catch (error) {
         console.warn('[Retrieval] Scene unavailable:', error.message);
@@ -3173,7 +3176,9 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
         const castChange = proposeCastChange();
         settleSceneMemory();
         // A night slept or a day skipped still ends the scene, with nothing else to record.
-        const skippedSceneEnd = endedScene({ workspaceId, scene, finalScene: roleplay.getScene(workspaceId), timeFrame, calendarService })
+        const skippedFinalScene = roleplay.getScene(workspaceId);
+        if (sceneBreak({ workspaceId, scene, finalScene: skippedFinalScene, timeFrame, calendarService })) closeScenarioOpening(db, workspaceId, provenanceId);
+        const skippedSceneEnd = endedScene({ workspaceId, scene, finalScene: skippedFinalScene, timeFrame, calendarService })
             || longSceneCheckpoint({ workspaceId, originId: provenanceId, scene });
         if (skippedSceneEnd) narrativeState.queueStory(workspaceId, provenanceId, { maintenance: skippedSceneEnd, domains: [] });
         const triageInputTokens = estimateTokens(triageSystemPrompt) + estimateTokens(triagePayload);
@@ -3627,6 +3632,7 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
     if (timeFrame.advance) changes.push({ kind: 'time', frame: timeFrame });
     // What the story pass needs of this turn, settled now so it reads the scene as it was.
     const finalScene = roleplay.getScene(workspaceId);
+    if (sceneBreak({ workspaceId, scene, finalScene, timeFrame, calendarService })) closeScenarioOpening(db, workspaceId, provenanceId);
     const sceneEnd = endedScene({ workspaceId, scene, finalScene, timeFrame, calendarService })
         || longSceneCheckpoint({ workspaceId, originId: provenanceId, scene: finalScene || scene });
     const storyNeeded = storyDomains.length > 0 || narrativeIntroductions.length > 0 || identityContactCandidates.length > 0;
@@ -4175,8 +4181,8 @@ async function recordNarrativeStory({ workspaceId, originId, modelCalls = null }
 // A jump of the clock this long ends a scene as surely as leaving the place does.
 const SCENE_END_MINUTES = 6 * 60;
 
-/** The scene this turn closed, by a change of place or a long jump of the clock, and who was in it. */
-function endedScene({ workspaceId, scene, finalScene, timeFrame, calendarService }) {
+/** Whether this turn closed the scene, by a change of place or a long jump of the clock. */
+function sceneBreak({ workspaceId, scene, finalScene, timeFrame, calendarService }) {
     if (!scene) return null;
     const moved = Boolean(scene.locationId && finalScene?.locationId && scene.locationId !== finalScene.locationId);
     let minutes = 0;
@@ -4187,7 +4193,14 @@ function endedScene({ workspaceId, scene, finalScene, timeFrame, calendarService
             minutes = 0;
         }
     }
-    if (!moved && minutes < SCENE_END_MINUTES) return null;
+    return moved || minutes >= SCENE_END_MINUTES ? { moved, minutes } : null;
+}
+
+/** The scene this turn closed, and who was in it. */
+function endedScene({ workspaceId, scene, finalScene, timeFrame, calendarService }) {
+    const ended = sceneBreak({ workspaceId, scene, finalScene, timeFrame, calendarService });
+    if (!ended) return null;
+    const { moved, minutes } = ended;
     const holderIds = [...new Set([...(scene.participantIds || []), ...(scene.possibleObserverIds || [])].filter(Boolean))];
     return holderIds.length ? { reason: moved ? 'moved' : 'time-skip', minutes, locationId: scene.locationId || null, holderIds } : null;
 }
@@ -4523,6 +4536,7 @@ async function closeRoleplayScene(workspaceId) {
     const ledger = new SceneGrowthLedger(db);
     const originId = ledger.latestReplyId(workspaceId);
     if (!originId) return { success: false, error: 'There is no reply to close the scene on.' };
+    closeScenarioOpening(db, workspaceId, originId);
     if (ledger.isSettled(workspaceId, originId)) return { success: true, alreadyClosed: true };
     const role = resolveAiEngineRole(ROLE_IDS.NARRATIVE_STORY);
     if (!role.executor) return { success: false, error: role.error || 'No model records the story.' };

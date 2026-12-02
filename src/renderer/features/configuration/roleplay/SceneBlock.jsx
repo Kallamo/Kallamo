@@ -76,7 +76,7 @@ export default function SceneBlock({ sectionRef, settings, scene, groups, locati
         <div className="grid gap-4 border-t border-border-subtle pt-3.5 md:grid-cols-[9.5rem_minmax(0,1fr)]">
           <div>
             <span className="block text-[0.8125rem] font-semibold text-text-secondary">Scenario</span>
-            <Help className="mt-0.5">Optional. The immediate situation, without changing Worldbuild canon.</Help>
+            <Help className="mt-0.5">Optional. The situation the story opens in, read until the first scene ends. It never changes Worldbuild canon.</Help>
           </div>
           <div className="flex flex-col gap-2.5">
             <input
