@@ -108,6 +108,21 @@ describe('reachability', () => {
   test('never offers the world root as a destination', () => {
     expect(findReachableLocations('kingdom', LINKS, { sizes: SIZES }).has('world')).toBe(false);
   });
+
+  test('a region at the root of the map still reaches every place inside it', () => {
+    const links = [inside('shopping-district', 'island'), inside('pier', 'island'), inside('arcade', 'shopping-district')];
+    const sizes: LocationSizes = new Map([['island', 'region'], ['shopping-district', 'area'], ['pier', 'place'], ['arcade', 'place']] as const);
+    const reachable = findReachableLocations('pier', links, { sizes });
+
+    expect(reachable.has('shopping-district')).toBe(true);
+    expect(reachable.has('arcade')).toBe(true);
+    expect(reachable.has('island')).toBe(false);
+  });
+
+  test('a far place the turn names is reachable, and one it does not name is not', () => {
+    expect(findReachableLocations('cellar-shelf', LINKS, { sizes: SIZES, named: ['rival-city'] }).has('rival-city')).toBe(true);
+    expect(findReachableLocations('cellar-shelf', LINKS, { sizes: SIZES, named: [] }).has('rival-city')).toBe(false);
+  });
 });
 
 describe('travel category', () => {

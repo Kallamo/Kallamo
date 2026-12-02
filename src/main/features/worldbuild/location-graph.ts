@@ -70,11 +70,14 @@ function containerChain(originId: string, parents: Map<string, string[]>): strin
 export function findReachableLocations(
   originId: string | null | undefined,
   links: LocationLink[],
-  { maxDepth = 4, sizes }: { maxDepth?: number; sizes?: LocationSizes } = {}
+  { maxDepth = 4, sizes, named = [] }: { maxDepth?: number; sizes?: LocationSizes; named?: Iterable<string> } = {}
 ): Set<string> {
   if (!originId) return new Set();
   const { parents, children, lateral } = buildGraph(links);
-  const depth = sizes ? regionClimbDepth(originId, parents, sizes) ?? maxDepth : maxDepth;
+  const regionDepth = sizes ? regionClimbDepth(originId, parents, sizes) : null;
+  const depth = regionDepth ?? maxDepth;
+  // The scene's region is expanded even at the root of the map: an island with nothing above is still a region.
+  const region = regionDepth ? containerChain(originId, parents)[regionDepth] : null;
   const anchors = new Set([originId]);
   let climbing = [originId];
   for (let level = 0; level < depth && climbing.length; level += 1) {
@@ -110,7 +113,7 @@ export function findReachableLocations(
   // The outermost container is the world, not a region. Expanding it would make every place
   // reachable from every other and the guard would stop meaning anything.
   for (const anchor of [...anchors]) {
-    if (!(parents.get(anchor) ?? []).length) continue;
+    if (anchor !== region && !(parents.get(anchor) ?? []).length) continue;
     descend(children.get(anchor) ?? []);
   }
   // An explicit connection is an authored shortcut and outranks containment: a road, a portal
@@ -121,6 +124,8 @@ export function findReachableLocations(
   for (const id of [...reachable]) {
     if (id !== originId && !(parents.get(id) ?? []).length && (children.get(id) ?? []).length) reachable.delete(id);
   }
+  // A place the turn names may be anywhere: whether the journey there ended is the analysis's call.
+  for (const id of named) reachable.add(id);
   return reachable;
 }
 
