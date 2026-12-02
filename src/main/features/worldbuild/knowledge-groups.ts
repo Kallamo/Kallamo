@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { locationSizeOf } from '../../../shared/location-sizes';
 
-export type KnowledgeGroupKind = 'faction' | 'locality';
+export type KnowledgeGroupKind = 'faction' | 'locality' | 'workplace';
 
 export interface KnowledgeGroup {
   id: string;
@@ -23,8 +23,9 @@ const CHAIN_LIMIT = 16;
 const SHARING_SIZES = new Set(['region', 'area']);
 
 /**
- * The groups whose Knowledge a subject reads in play: each faction it belongs to now, and each
- * Region or Area it is local to together with every Region and Area around it.
+ * The groups whose Knowledge a subject reads in play: each faction it belongs to now, each place
+ * small enough to share its staff that it works at, and each Region or Area it is local to together
+ * with every Region and Area around it.
  */
 export function knowledgeGroupsOf(db: Database.Database, workspaceId: string, subjectId: string): KnowledgeGroup[] {
   const groups = new Map<string, KnowledgeGroupKind>();
@@ -64,12 +65,31 @@ export function knowledgeGroupsOf(db: Database.Database, workspaceId: string, su
     }
     frontier = next;
   }
+  for (const id of workplacesOf(db, workspaceId, subjectId)) {
+    if (!groups.has(id)) groups.set(id, 'workplace');
+  }
   return [...groups].map(([id, kind]) => ({ id, kind }));
+}
+
+// Knowledge reconcile decides which workplaces share their staff; the grant it leaves is the answer.
+function workplacesOf(db: Database.Database, workspaceId: string, subjectId: string): string[] {
+  const tracked = db.prepare(
+    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'worldbuild_knowledge_sources'"
+  ).get();
+  if (!tracked) return [];
+  return (db.prepare(`
+    SELECT DISTINCT links.toId AS id
+    FROM entity_links AS links
+    JOIN worldbuild_knowledge_sources AS sources
+      ON sources.workspace_id = links.workspaceId AND sources.source_type = 'workplace' AND sources.source_id = links.id
+    WHERE links.workspaceId = ? AND links.fromId = ? AND links.relType = 'works_at'
+  `).all(workspaceId, subjectId) as Array<{ id: string }>).map(row => row.id).filter(id => id !== subjectId);
 }
 
 /**
  * Every card a group holds that these members read. A faction may leave members out of a card;
- * a Region or Area always speaks to all of its locals. Without targets, every target counts.
+ * a Region or Area always speaks to all of its locals, and a workplace to all of its staff.
+ * Without targets, every target counts.
  */
 export function sharedKnowledgeCards(
   db: Database.Database,
@@ -104,7 +124,7 @@ export function sharedKnowledgeCards(
     for (const card of cards) {
       const kind = kindOf.get(card.ownerId);
       if (!kind) continue;
-      const reads = kind === 'locality'
+      const reads = kind === 'locality' || kind === 'workplace'
         || card.audienceType === 'all-members'
         || selected.has(`${card.cardId}\u0000${memberId}`);
       if (reads) {

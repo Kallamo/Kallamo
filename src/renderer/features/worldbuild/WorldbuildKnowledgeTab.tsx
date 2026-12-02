@@ -467,7 +467,7 @@ const emptyStatementDraft = (): StatementDraft => ({
 const SOURCE_LABELS: Record<string, string> = {
   manual: 'you', relationship: 'a relationship', 'faction-membership': 'faction membership', inventory: 'their inventory',
   memory: 'a memory', narrative: 'the narrative state', fact: 'a fact', statement: 'a statement', import: 'an import',
-  locality: 'where it lies',
+  locality: 'where it lies', workplace: 'where they work',
 };
 
 /* The same sentence can be public lore or a secret; only the category tells them apart, and it is

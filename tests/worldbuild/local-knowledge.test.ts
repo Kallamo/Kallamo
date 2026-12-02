@@ -118,3 +118,55 @@ describe('knowledge shared by the places people are local to', () => {
     expect(targets(idMap.get(world.forest))).toEqual([]);
   });
 });
+
+describe('knowledge shared by the places people work at', () => {
+  function seedStaff(size: string | null, workplaceType = 'Locations') {
+    const { store } = harness;
+    const town = store.createEntity({ workspaceId: 'ws', type: 'Locations', canonicalName: 'Harrowgate', data: { size: 'area' } }).id;
+    const workplace = store.createEntity({
+      workspaceId: 'ws', type: workplaceType, canonicalName: 'The Copper Pot', data: size ? { size } : {},
+    }).id;
+    if (workplaceType === 'Locations') store.setLink({ workspaceId: 'ws', fromId: workplace, relType: 'inside', toId: town });
+    const staff = ['Ada', 'Bram', 'Cole'].map(name => {
+      const id = store.createEntity({ workspaceId: 'ws', type: 'Characters', canonicalName: name }).id;
+      store.setLink({ workspaceId: 'ws', fromId: id, relType: 'works_at', toId: workplace, label: 'Cook' });
+      return id;
+    });
+    worldbuild.reconcileKnowledge('ws');
+    return { workplace, staff };
+  }
+
+  test('the staff of a restaurant know each other and their posts, not what each knows', () => {
+    const { workplace, staff: [ada, bram, cole] } = seedStaff('place');
+    expect(cardTargets(workplace)).toEqual([ada, bram, cole].sort());
+    expect(knowledgeGroupsOf(harness.db, 'ws', ada)).toEqual(expect.arrayContaining([{ id: workplace, kind: 'workplace' }]));
+    const adaReads = sharedKnowledgeCards(harness.db, 'ws', [ada]).map(card => card.targetId);
+    expect(adaReads).toEqual(expect.arrayContaining([bram, cole]));
+    const bramCard = worldbuild.getKnowledgeCard('ws', workplace, bram);
+    expect(bramCard.knownRelationships.map((link: any) => link.relationType)).toEqual(['works_at']);
+    expect(bramCard.knownFieldKeys).toEqual([]);
+  });
+
+  test('an unsized workplace counts as a place, an Area or a faction shares nothing', () => {
+    expect(cardTargets(seedStaff(null).workplace)).toHaveLength(3);
+    harness.close();
+    harness = openEntityStore();
+    worldbuild = createWorldbuildDataService(harness.db);
+    const area = seedStaff('area');
+    expect(cardTargets(area.workplace)).toEqual([]);
+    expect(knowledgeGroupsOf(harness.db, 'ws', area.staff[0]).map(group => group.kind)).not.toContain('workplace');
+    harness.close();
+    harness = openEntityStore();
+    worldbuild = createWorldbuildDataService(harness.db);
+    const guild = seedStaff(null, 'Factions');
+    expect(cardTargets(guild.workplace)).toEqual([]);
+  });
+
+  test('leaving the job takes the card along', () => {
+    const { workplace, staff: [ada, bram] } = seedStaff('place');
+    harness.db.prepare("DELETE FROM entity_links WHERE fromId = ? AND relType = 'works_at'").run(bram);
+    expect(cardTargets(workplace)).not.toContain(bram);
+    expect(sharedKnowledgeCards(harness.db, 'ws', [ada]).map(card => card.targetId)).not.toContain(bram);
+    expect(knowledgeGroupsOf(harness.db, 'ws', bram).map(group => group.kind)).not.toContain('workplace');
+  });
+});

@@ -3,7 +3,7 @@ const crypto = require('crypto');
 // Only authored Knowledge travels: awareness from links is rebuilt on import, and play records
 // belong to their play. Links are named by their ends (relType|fromRef|toRef), as ids change.
 
-const STRUCTURAL_SOURCES = new Set(['relationship', 'faction-membership', 'inventory', 'locality']);
+const STRUCTURAL_SOURCES = new Set(['relationship', 'faction-membership', 'inventory', 'locality', 'workplace']);
 const KNOWLEDGE_KEY = /^knowledge:(.+)$/;
 
 function linkEndsById(db, workspaceId, entityIds) {

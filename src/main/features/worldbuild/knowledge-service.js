@@ -5,13 +5,16 @@ const path = require('path');
 // below the root); a computed path keeps the TypeScript build from compiling dist-main as input.
 const storyJournal = () => require(path.join(__dirname, '../../../../dist-main/main/features/narrative/umwelt/story-journal'));
 const storyAwareness = () => require(path.join(__dirname, '../../../../dist-main/main/features/narrative/umwelt/story-awareness'));
+const locationGraph = () => require(path.join(__dirname, '../../../../dist-main/main/features/worldbuild/location-graph'));
 
 const SOURCE_TYPES = new Set([
   'manual', 'relationship', 'faction-membership', 'inventory',
-  'memory', 'narrative', 'fact', 'statement', 'import', 'locality',
+  'memory', 'narrative', 'fact', 'statement', 'import', 'locality', 'workplace',
 ]);
 // Locations that hold common knowledge for the people local to them.
 const SHARING_SIZES = new Set(['region', 'area']);
+// Workplaces small enough that everyone working there knows everyone else. Unsized counts as a place.
+const WORKPLACE_SIZES = new Set(['place', 'spot']);
 const NATIVE_FIELDS = {
   Characters: ['status', 'gender', 'age', 'appearance', 'personality'],
   Creatures: ['status', 'disposition', 'nature', 'abundance', 'threat', 'abilities', 'appearance', 'personality'],
@@ -373,8 +376,10 @@ function createWorldbuildKnowledgeService(db) {
       }
     }
     const locality = hasTable(db, 'entities') ? localityGrants(projectId) : [];
-    grants.push(...locality);
-    pruneLocality(projectId, locality);
+    const workplace = hasTable(db, 'entities') ? workplaceGrants(projectId) : [];
+    grants.push(...locality, ...workplace);
+    pruneDerived(projectId, 'locality', locality);
+    pruneDerived(projectId, 'workplace', workplace);
     // Reconcile runs on every read, and almost every grant already holds. Granting again
     // would only move updated_at, so only the grants that would change something are written.
     const settled = settledGrantKeys(projectId);
@@ -384,6 +389,7 @@ function createWorldbuildKnowledgeService(db) {
       for (const grant of pending) {
         grantAwareness(grant);
         if (grant.sourceType === 'locality') seedLocalityFields(grant);
+        if (grant.sourceType === 'workplace') seedWorkplaceLink(grant);
       }
     })();
   }
@@ -424,24 +430,77 @@ function createWorldbuildKnowledgeService(db) {
     return grants;
   }
 
-  // A location that left an Area takes its card there with it, unless something else still holds it.
-  function pruneLocality(workspaceId, expected) {
+  // A workplace knows everyone who works there, and its staff read that: colleagues know each other
+  // by name and post, never what each of them knows.
+  function workplaceGrants(workspaceId) {
+    const rows = cached(`
+      SELECT id, data FROM entities WHERE workspaceId = ? AND type = 'Locations' AND status != 'proposed'
+    `).all(workspaceId);
+    if (!rows.length) return [];
+    const given = new Map(rows.map(row => [row.id, sizeOf(row.data)]).filter(([, size]) => size));
+    const inside = cached(`
+      SELECT fromId, relType, toId FROM entity_links WHERE workspaceId = ? AND relType = 'inside'
+    `).all(workspaceId);
+    const sizes = locationGraph().inferLocationSizes(inside, given);
+    const locations = new Set(rows.map(row => row.id));
+    return cached(`
+      SELECT id, fromId, toId FROM entity_links WHERE workspaceId = ? AND relType = 'works_at'
+    `).all(workspaceId)
+      .filter(link => locations.has(link.toId) && WORKPLACE_SIZES.has(sizes.get(link.toId) || 'place'))
+      .map(link => ({ workspaceId, ownerId: link.toId, targetId: link.fromId, sourceType: 'workplace', sourceId: link.id }));
+  }
+
+  // The post is part of knowing a colleague. A card the author already shaped keeps its links.
+  function seedWorkplaceLink(grant) {
+    const card = cached(`
+      SELECT card_id FROM worldbuild_knowledge_cards
+      WHERE workspace_id = ? AND owner_id = ? AND target_id = ? AND status = 'active'
+    `).get(grant.workspaceId, grant.ownerId, grant.targetId);
+    if (!card) return;
+    const shaped = cached('SELECT 1 FROM worldbuild_known_relationships WHERE workspace_id = ? AND card_id = ? LIMIT 1')
+      .get(grant.workspaceId, card.card_id);
+    if (shaped) return;
+    const link = cached(`
+      SELECT links.id, links.fromId, links.relType, links.toId,
+        source.canonicalName AS fromName, target.canonicalName AS toName
+      FROM entity_links links
+      JOIN entities source ON source.workspaceId = links.workspaceId AND source.id = links.fromId
+      JOIN entities target ON target.workspaceId = links.workspaceId AND target.id = links.toId
+      WHERE links.workspaceId = ? AND links.id = ?
+    `).get(grant.workspaceId, grant.sourceId);
+    if (!link) return;
+    cached(`
+      INSERT OR IGNORE INTO worldbuild_known_relationships (
+        workspace_id, card_id, relationship_id,
+        from_id, from_name, relation_type, relation_label,
+        to_id, to_name, metadata_json,
+        source_type, source_id, audience_type, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, 'workplace', ?, 'inherit', ?)
+    `).run(
+      grant.workspaceId, card.card_id, link.id,
+      link.fromId, link.fromName, link.relType,
+      link.toId, link.toName, link.id, Date.now(),
+    );
+  }
+
+  // A card whose link or place no longer grants it goes, unless something else still holds it.
+  function pruneDerived(workspaceId, sourceType, expected) {
     const wanted = new Set(expected.map(grantKey));
     const stale = cached(`
       SELECT cards.card_id, cards.owner_id, cards.target_id, sources.source_type, sources.source_id
       FROM worldbuild_knowledge_sources sources
       JOIN worldbuild_knowledge_cards cards
         ON cards.workspace_id = sources.workspace_id AND cards.card_id = sources.card_id
-      WHERE sources.workspace_id = ? AND sources.source_type = 'locality'
-    `).all(workspaceId).filter(row => !wanted.has(grantKey(rowGrant(row))));
+      WHERE sources.workspace_id = ? AND sources.source_type = ?
+    `).all(workspaceId, sourceType).filter(row => !wanted.has(grantKey(rowGrant(row))));
     if (!stale.length) return;
     db.transaction(() => {
       const now = Date.now();
       for (const row of stale) {
         cached(`
           DELETE FROM worldbuild_knowledge_sources
-          WHERE workspace_id = ? AND card_id = ? AND source_type = 'locality' AND source_id = ?
-        `).run(workspaceId, row.card_id, row.source_id);
+          WHERE workspace_id = ? AND card_id = ? AND source_type = ? AND source_id = ?
+        `).run(workspaceId, row.card_id, sourceType, row.source_id);
         const remaining = cached(`
           SELECT 1 FROM worldbuild_knowledge_sources WHERE workspace_id = ? AND card_id = ? LIMIT 1
         `).get(workspaceId, row.card_id);
@@ -452,7 +511,7 @@ function createWorldbuildKnowledgeService(db) {
         `).run(now, workspaceId, row.card_id);
         persistTemporalAwareness({
           workspaceId, ownerId: row.owner_id, targetId: row.target_id,
-          sourceType: 'locality', sourceId: `left:${row.source_id}`, status: 'revoked',
+          sourceType, sourceId: `left:${row.source_id}`, status: 'revoked',
         });
       }
     })();
