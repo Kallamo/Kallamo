@@ -693,6 +693,7 @@ function NarrativeView({ debug, names, copy }) {
     !analysis?.sceneLocation && analysis?.rejectedScenePatch && `Scene change rejected: ${humanize(analysis.rejectedScenePatch)}`,
     analysis?.droppedSceneIds?.length > 0 && `Scene change named ${analysis.droppedSceneIds.length === 1 ? 'an id' : `${analysis.droppedSceneIds.length} ids`} with no entity, left out: ${analysis.droppedSceneIds.join(', ')}`,
     spanNote?.warning && spanNote.text,
+    triage.timeAdvance?.clockCheck && `Clock time in the text not applied: ${String(triage.timeAdvance.clockCheck.hour).padStart(2, '0')}:${String(triage.timeAdvance.clockCheck.minute).padStart(2, '0')}. The model read it as not the scene's time, so its estimate was kept`,
     analysis?.invalidInventoryChanges > 0 && `${analysis.invalidInventoryChanges} inventory ${analysis.invalidInventoryChanges === 1 ? 'change' : 'changes'} could not apply`
   ].filter(Boolean);
   const outcome = analysis ? [

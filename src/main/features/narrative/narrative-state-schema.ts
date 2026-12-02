@@ -89,7 +89,7 @@ export const NARRATIVE_TRIAGE_SCHEMA = {
         {
           type: 'object',
           additionalProperties: false,
-          required: ['actionType', 'basis', 'duration', 'targetPosition', 'confidence', 'evidence', 'statedSpan', 'movementOnly', 'rest'],
+          required: ['actionType', 'basis', 'duration', 'targetPosition', 'targetKind', 'dayPart', 'confidence', 'evidence', 'statedSpan', 'movementOnly', 'rest'],
           properties: {
             actionType: { type: 'string' },
             movementOnly: { type: 'boolean' },
@@ -124,6 +124,8 @@ export const NARRATIVE_TRIAGE_SCHEMA = {
                 },
               ],
             },
+            targetKind: { type: 'string', enum: ['now', 'planned', 'recalled'] },
+            dayPart: { anyOf: [{ type: 'null' }, { type: 'string', enum: ['am', 'pm'] }] },
             confidence: { type: 'number', minimum: 0, maximum: 1 },
             evidence: { type: 'string' },
             statedSpan: {

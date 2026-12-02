@@ -25,6 +25,8 @@ describe('Narrative State structured output schemas', () => {
         basis: 'explicit',
         duration: { years: 0, months: 0, days: 0, hours: 5, minutes: 5 },
         targetPosition: { eraId: 'ce', year: 997, month: 5, day: 15, hour: 13, minute: 15 },
+        targetKind: 'now',
+        dayPart: 'pm',
         confidence: 1,
         evidence: 'The clock reads 13:15.',
         statedSpan: null,

@@ -622,7 +622,9 @@ function extractClockTarget(text, startClock, calendar, futureOnly = false) {
       if (!fraction && !complement && word !== 'struck') continue;
       candidates.push({ index: match.index ?? 0, hour: clockHour(hour, complement), minute });
     }
-    for (const match of source.matchAll(/\b(noon|midday)\b/g)) candidates.push({ index: match.index ?? 0, hour: 12, minute: 0 });
+    // Noon is named in plans as often as in the present, so it needs a marker too.
+    const noon = /\b(?:at|until|by|struck|it is|it was|it's)\s+(?:high\s+)?(?:noon|midday)\b|\b(?:noon|midday)\s+(?:struck|came|had come|arrived)\b/g;
+    for (const match of source.matchAll(noon)) candidates.push({ index: match.index ?? 0, hour: 12, minute: 0 });
   }
   // A time already behind the clock is a recollection ("he was out there at half past six"),
   // and one on a later day cannot be placed from the time alone.
@@ -742,6 +744,66 @@ function extractElapsedSpan(calendar, text) {
     if (match) consider(phrase.strength, spanToMinutes(calendar, phrase.unit, phrase.amount), match[0]);
   }
   return best ? { strength: best.strength, minutes: best.minutes, evidence: best.evidence } : null;
+}
+
+// Without am or pm, a time is the nearer of its two readings on a twelve-hour clock.
+function nearestHalfDay(calendar, startClock, target) {
+  if (calendar.hoursPerDay !== 24) return target;
+  const base = target.hour % 12;
+  let best = null;
+  for (const hour of [base, base + 12]) {
+    const reached = durationToPosition(calendar, startClock, { ...target, hour });
+    if (!reached) continue;
+    const minutes = durationTotalMinutes(calendar, reached.duration);
+    if (!best || minutes < best.minutes) best = { minutes, target: { ...target, hour } };
+  }
+  return best ? best.target : target;
+}
+
+/**
+ * The turn's time advance as the frame will apply it. What a clock time in the narrative means is
+ * the triage model's reading, in any language; the English parser only stands in when it gave none.
+ */
+function resolveTurnTimeAdvance(calendar, startClock, { timeAdvance = null, userMessage = '', narrativeResponse = '' } = {}) {
+  const { statedSpan, check: spanCheck } = resolveStatedSpan(calendar, {
+    claimedSpan: timeAdvance?.statedSpan,
+    sourceText: `${userMessage || ''}\n${narrativeResponse || ''}`
+  });
+  // The clock parser only reads the current day, so a stated skip of a day or more outranks it.
+  const spansDays = Boolean(statedSpan) && statedSpan.minutes >= calendar.hoursPerDay * 60;
+  const parsed = spansDays ? null : extractClockTarget(narrativeResponse, startClock, calendar)
+    || extractClockTarget(userMessage, startClock, calendar, true);
+  const model = timeAdvance && typeof timeAdvance === 'object' && !Array.isArray(timeAdvance) ? { ...timeAdvance } : null;
+  if (!parsed && !model && !statedSpan) return null;
+  const current = model || {
+    actionType: statedSpan ? 'stated_time_skip' : 'explicit_clock_progression',
+    basis: 'matrix',
+    duration: { years: 0, months: 0, days: 0, hours: 0, minutes: 0 },
+    confidence: 1,
+    evidence: statedSpan?.evidence || ''
+  };
+  if (model) {
+    const kind = String(model.targetKind || 'now').toLowerCase();
+    const dayPart = String(model.dayPart || '').toLowerCase();
+    if (kind !== 'now') {
+      current.targetPosition = null;
+      if (current.basis === 'explicit') current.basis = 'matrix';
+    } else if (current.targetPosition && startClock && dayPart !== 'am' && dayPart !== 'pm') {
+      current.targetPosition = nearestHalfDay(calendar, startClock, current.targetPosition);
+    }
+    if (parsed && !current.targetPosition) current.clockCheck = { hour: parsed.hour, minute: parsed.minute };
+  } else if (parsed) {
+    current.basis = 'explicit';
+    current.targetPosition = parsed;
+    current.targetKind = 'now';
+    current.dayPart = parsed.hour >= 12 ? 'pm' : 'am';
+    current.evidence = current.evidence || 'Explicit narrative clock position.';
+  }
+  if (!Object.hasOwn(current, 'targetPosition')) current.targetPosition = null;
+  if (statedSpan) current.statedSpan = statedSpan;
+  else delete current.statedSpan;
+  if (spanCheck) current.spanCheck = spanCheck;
+  return current;
 }
 
 function durationTotalMinutes(calendar, duration) {
@@ -1349,6 +1411,7 @@ module.exports = {
   advanceCeilingMinutes,
   extractElapsedSpan,
   extractClockTarget,
+  resolveTurnTimeAdvance,
   matrixMinimumMinutes,
   matrixMaximumMinutes,
   minutesToDuration,
