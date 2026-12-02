@@ -83,7 +83,7 @@ Portraits and scene backgrounds travel inside an exported world.
 
 <img src="docs/assets/readme-local-first.png" width="100%" alt="On your computer: chapters, chats and worlds, every record and memory, embedding and search, tagging, encrypted keys and a verified copy before each update. Only the request leaves, to the provider you connected, with your key." />
 
-Connect OpenAI, Anthropic, Google AI, Vertex AI, AWS Bedrock, OpenRouter, Ollama, LM Studio or any compatible server. Embedding, search and tagging run on your computer, free and offline.
+Connect OpenAI, Anthropic, Google AI, Vertex AI, AWS Bedrock, OpenRouter, Ollama, LM Studio or any compatible server. Embedding, search and tagging run on your computer, free and offline after a one-time download.
 
 ## Download
 
@@ -96,6 +96,8 @@ Kallamo opens with **The Lighthouse**, a chapter to edit, and **Evenwell**, a ro
 | Linux | `Kallamo-X.X.X.AppImage` or `kallamo_X.X.X_amd64.deb` | The AppImage updates itself |
 
 **[Get Kallamo for your computer](https://kallamo.com/download/)**, or find every file on the [releases page](https://github.com/Kallamo/Kallamo/releases).
+
+On first launch Kallamo downloads its local AI engine from the [engine-onnx-1.24.3 release](https://github.com/Kallamo/Kallamo/releases/tag/engine-onnx-1.24.3), and the embedding model from Hugging Face the first time something is indexed. Both are downloaded once and kept in Kallamo's data folder. With an embedding connection chosen in Settings, the model is not downloaded. [What downloads on first launch](https://kallamo.com/docs/getting-started/install/#what-downloads-on-first-launch).
 
 ## Documentation
 
