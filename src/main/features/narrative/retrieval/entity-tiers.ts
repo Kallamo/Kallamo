@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { derivedAge } from '../../../../shared/world-age';
 import { describeLocationChain, loadLocationChain } from '../../worldbuild/location-graph';
+import { relationPhrase } from '../../../../shared/relation-phrases';
 
 /** How much of an entity a context carries: a full sheet, a short card, or one line. */
 export type EntityTier = 'sheet' | 'card' | 'mention';
@@ -60,7 +61,7 @@ const LINK_LABELS: Record<string, string> = {
 };
 // The links a card keeps per type; a sheet keeps every one.
 const CARD_LINKS: Record<string, string[]> = {
-  Characters: ['member_of', 'connected_to'],
+  Characters: ['member_of', 'connected_to', 'works_at', 'lives_in', 'related_to'],
   Creatures: ['found_in', 'member_of'],
   Items: ['owned_by', 'carried_by'],
   Factions: ['led_by', 'operates_in'],
@@ -155,17 +156,66 @@ function customLines(view: WorldbuildView, entity: EntityRow, data: Record<strin
     });
 }
 
+// Who points at an entity, read from its side: a faction's members, the people a place employs.
+// A related_to link is one side's own view, so it is never read from the other side.
+export const INCOMING_LINKS: Record<string, Array<{ relType: string; label: string; card: boolean }>> = {
+  Factions: [
+    { relType: 'member_of', label: 'Members', card: true },
+    { relType: 'former_member_of', label: 'Former members', card: false },
+    { relType: 'works_at', label: 'Works here', card: true }
+  ],
+  Locations: [
+    { relType: 'works_at', label: 'Works here', card: true },
+    { relType: 'lives_in', label: 'Lives here', card: true },
+    { relType: 'operates_in', label: 'Factions here', card: true },
+    { relType: 'inside', label: 'Places inside', card: false },
+    { relType: 'local_to', label: 'Locals', card: false },
+    { relType: 'connected_to', label: 'Tied to here', card: false }
+  ],
+  Characters: [
+    { relType: 'led_by', label: 'Leads', card: true },
+    { relType: 'created_by', label: 'Made', card: false }
+  ]
+};
+const INCOMING_SHOWN = { card: 10, sheet: 30 };
+
+const linkName = (view: WorldbuildView, id: string, label: string | null) => {
+  const name = view.nameOf(id);
+  return name && label ? `${name} (${label})` : name;
+};
+
+function namesLine(label: string, names: string[], limit = Infinity): string {
+  const shown = names.slice(0, limit);
+  return `${label}: ${shown.join(', ')}${names.length > shown.length ? `, and ${names.length - shown.length} more` : ''}`;
+}
+
 function linkLines(view: WorldbuildView, entity: EntityRow, only?: string[]): string[] {
   const grouped = new Map<string, string[]>();
   for (const link of view.links(entity.id)) {
-    if (link.direction !== 'from' || (only && !only.includes(link.relType)) || !LINK_LABELS[link.relType]) continue;
-    const name = view.nameOf(link.otherId);
+    // A location's containers are already in its header.
+    if (link.direction !== 'from' || (only && !only.includes(link.relType)) || link.relType === 'inside') continue;
+    const name = linkName(view, link.otherId, link.label);
     if (!name) continue;
-    const label = LINK_LABELS[link.relType];
-    grouped.set(label, [...(grouped.get(label) ?? []), link.label ? `${name} (${link.label})` : name]);
+    const label = LINK_LABELS[link.relType] ?? (link.relType === 'related_to' ? 'Relationships' : capitalize(relationPhrase(link.relType)));
+    grouped.set(label, [...(grouped.get(label) ?? []), name]);
   }
-  return [...grouped].map(([label, names]) => `${label}: ${names.join(', ')}`);
+  return [...grouped].map(([label, names]) => namesLine(label, names));
 }
+
+function incomingLines(view: WorldbuildView, entity: EntityRow, tier: 'card' | 'sheet'): string[] {
+  const kinds = (INCOMING_LINKS[entity.type] ?? []).filter(kind => tier === 'sheet' || kind.card);
+  const links = view.links(entity.id);
+  return kinds.flatMap(kind => {
+    const names = links
+      .filter(link => link.direction === 'to' && link.relType === kind.relType)
+      .map(link => linkName(view, link.otherId, link.label))
+      .filter((name): name is string => Boolean(name))
+      .sort((left, right) => left.localeCompare(right));
+    return names.length ? [namesLine(kind.label, names, INCOMING_SHOWN[tier])] : [];
+  });
+}
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function header(view: WorldbuildView, entity: EntityRow): string {
   const chain = entity.type === 'Locations' ? view.locationChain(entity.id) : '';
@@ -184,7 +234,7 @@ export function renderSheet(view: WorldbuildView, entity: EntityRow): string {
     const line = valueLine(view, entity, data, key);
     if (line) parts.push(line);
   }
-  parts.push(...customLines(view, entity, data), ...linkLines(view, entity));
+  parts.push(...customLines(view, entity, data), ...linkLines(view, entity), ...incomingLines(view, entity, 'sheet'));
   // A field and a link can say the same thing (a race is both); it is written once.
   return [...new Set(parts)].join('\n');
 }
@@ -209,7 +259,7 @@ export function renderCard(view: WorldbuildView, entity: EntityRow): string {
     if (line) parts.push(line);
   }
   parts.push(...customLines(view, entity, data));
-  parts.push(...linkLines(view, entity, CARD_LINKS[entity.type] ?? []));
+  parts.push(...linkLines(view, entity, CARD_LINKS[entity.type] ?? []), ...incomingLines(view, entity, 'card'));
   return parts.join('\n');
 }
 

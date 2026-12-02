@@ -117,6 +117,17 @@ describe('Who is off the stage', () => {
     expect(text).not.toContain('Old Tom');
   });
 
+  test('who works or lives at the scene\'s place could come in, and says why', () => {
+    const items = couldComeIn({
+      ...base, present: ['dorran'], involved: new Set(), nearby: [],
+      view: view([{ from: 'pell', relType: 'works_at', to: 'inn' }, { from: 'tobin', relType: 'lives_in', to: 'inn' }]),
+      reads: reads({})
+    });
+    const text = items.map(item => item.text).join('\n\n');
+    expect(text).toContain('Why: works here');
+    expect(text).toContain('Why: lives here');
+  });
+
   test('someone the turn already speaks to is in the conversation, not waiting at the door', () => {
     const items = couldComeIn({ ...base, present: ['dorran'], involved: new Set(['odette']), nearby: ['odette'], view: view(), reads: reads({}) });
     expect(items).toEqual([]);

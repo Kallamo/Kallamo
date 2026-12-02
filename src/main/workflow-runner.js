@@ -1851,6 +1851,7 @@ function getSourceLanguageInstruction() {
 
 const { edgeDetail } = require('./features/worldbuild/relation-dossier');
 const { relationTitle } = require('../../dist-main/shared/relation-phrases');
+const { INCOMING_LINKS } = require('../../dist-main/main/features/narrative/retrieval/entity-tiers');
 // Lets the classifier reuse canonical names instead of coining variants.
 function buildEntityVocab(workspaceId, sourceText = '') {
     if (!workspaceId) return '';
@@ -9040,8 +9041,14 @@ ${isRoleplay ? `${inContextLine}- PERSPECTIVE: lookup_entity returns what the na
                     const ent = entitiesStore.getEntity(eid);
                     if (!ent) continue;
                     const links = entitiesStore.getLinksFrom(eid) || [];
-                    if (links.length) {
-                        const edges = links.map(l => `${relationTitle(l.relType, l.label)} → ${l.entity ? l.entity.canonicalName : '?'}${edgeDetail(l, dossierCalendar)}`).join('; ');
+                    const incoming = (INCOMING_LINKS[ent.type] || []).flatMap(kind => {
+                        const names = (entitiesStore.getLinksTo(eid, kind.relType) || [])
+                            .map(l => l.entity ? `${l.entity.canonicalName}${l.label ? ` (${l.label})` : ''}` : null).filter(Boolean);
+                        const shown = names.slice(0, 30);
+                        return shown.length ? [`${kind.label}: ${shown.join(', ')}${names.length > shown.length ? `, and ${names.length - shown.length} more` : ''}`] : [];
+                    });
+                    if (links.length || incoming.length) {
+                        const edges = [...links.map(l => `${relationTitle(l.relType, l.label)} → ${l.entity ? l.entity.canonicalName : '?'}${edgeDetail(l, dossierCalendar)}`), ...incoming].join('; ');
                         relLines.push(`${ent.canonicalName}: ${edges}`);
                         edgesByEntity.set(eid, edges);
                     }

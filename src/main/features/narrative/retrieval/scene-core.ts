@@ -37,6 +37,26 @@ export interface SceneStateSource {
 
 // Up to this many people in the scene, everyone gets a full sheet; beyond it only who the turn involves.
 const SMALL_SCENE = 4;
+const ITEMS_HERE = [
+  { relType: 'located_in', label: 'Kept here' },
+  { relType: 'found_in', label: 'Found here' },
+  { relType: 'sold_in', label: 'Sold here' }
+];
+const ITEMS_HERE_SHOWN = 10;
+
+function itemsHere(view: WorldbuildView, locationId: string, onHand: Set<string>): string[] {
+  const links = view.links(locationId);
+  return ITEMS_HERE.flatMap(({ relType, label }) => {
+    const names = links
+      .filter(link => link.direction === 'to' && link.relType === relType && !onHand.has(link.otherId) && view.entity(link.otherId)?.type === 'Items')
+      .map(link => view.nameOf(link.otherId))
+      .filter((name): name is string => Boolean(name))
+      .sort((left, right) => left.localeCompare(right));
+    if (!names.length) return [];
+    const shown = names.slice(0, ITEMS_HERE_SHOWN);
+    return [`${label}: ${shown.join(', ')}${names.length > shown.length ? `, and ${names.length - shown.length} more` : ''}`];
+  });
+}
 
 /** Who and what the turn speaks to or about: named in the request or at the end of the last reply. */
 export function involvedIds(names: NameIndex, request: string, lastReply: string): Set<string> {
@@ -122,6 +142,9 @@ export function buildSceneCore(input: {
   const talking = [...present, ...nearby.filter(id => involved.has(id))];
   for (const id of scene.objectIds) push(entityItem(view, id, involved.has(id) ? 'sheet' : 'card', 'Objects here'));
   if (scene.locationId) push(entityItem(view, scene.locationId, 'card', 'Location'));
+  // Only the scene's own place lists what it holds; anywhere else that is read from the item's side.
+  const stocked = scene.locationId ? itemsHere(view, scene.locationId, new Set(scene.objectIds)) : [];
+  if (stocked.length) items.push({ key: 'scene:items-here', section: 'core', needIds: [], tier: 'line', holders: [], group: 'Location', priority: ROLE_PRIORITY.core, text: stocked.join('\n') });
   for (const id of source.alwaysInContextIds(workspaceId)) {
     const item = entityItem(view, id, 'sheet', 'Rules');
     if (item) items.push({ ...item, section: 'rules', degrade: undefined });

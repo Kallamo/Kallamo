@@ -77,6 +77,27 @@ describe('Need-driven context assembly', () => {
     expect((await run(null)).context).not.toContain('Opening situation');
   });
 
+  test('links read from both sides: a faction lists its members, a place its staff and what it keeps', async () => {
+    const insert = db.prepare("INSERT INTO entities (id, workspaceId, type, canonicalName, aliases, lore, data, status) VALUES (?, ?, ?, ?, '[]', NULL, '{}', 'confirmed')");
+    insert.run('tavern', WORKSPACE, 'Locations', 'The Tavern');
+    insert.run('ale', WORKSPACE, 'Items', 'Barrel of Ale');
+    const link = db.prepare('INSERT INTO entity_links (id, workspaceId, fromId, relType, toId, label) VALUES (?, ?, ?, ?, ?, ?)');
+    link.run('l1', WORKSPACE, 'tess', 'works_at', 'tavern', 'Cook');
+    link.run('l2', WORKSPACE, 'mara', 'member_of', 'guild', 'Captain');
+    link.run('l3', WORKSPACE, 'ale', 'located_in', 'tavern', null);
+    link.run('l4', WORKSPACE, 'elias', 'related_to', 'mara', 'Mentor');
+
+    const result = await assembleContext({
+      db, workspaceId: WORKSPACE, mode: 'roleplay', request: 'I ask about the Harbor Guild.', lastReply: '',
+      scene: { ...scene, locationId: 'tavern' }, ceiling: 20000, estimateTokens: estimate, source
+    });
+    expect(result.context).toContain('Members: Mara (Captain)');
+    expect(result.context).toContain('Works here: Tess (Cook)');
+    expect(result.context).toContain('Works at: The Tavern (Cook)');
+    expect(result.context).toContain('Relationships: Mara (Mentor)');
+    expect(result.context).toContain('Kept here: Barrel of Ale');
+  });
+
   test('a name the turn does not write and no need asks for stays out', async () => {
     const result = await assembleContext({
       db, workspaceId: WORKSPACE, mode: 'roleplay', request: 'I strike the iron.', lastReply: '',

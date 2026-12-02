@@ -14,7 +14,8 @@ const TIES_SHOWN = 2;
 const NAMED_SHOWN = 3;
 const REUNION_PAIRS = 6;
 // A place that people run, work at or live in keeps them close; any other link does not.
-const PLACE_TIES = new Set(['led_by', 'connected_to', 'located_in', 'operates_in', 'owned_by']);
+const PLACE_TIES = new Set(['led_by', 'connected_to', 'located_in', 'operates_in', 'owned_by', 'works_at', 'lives_in', 'local_to']);
+const TIE_REASONS: Record<string, string> = { works_at: 'works here', lives_in: 'lives here', local_to: 'a local' };
 
 export interface OffstageInput {
   view: WorldbuildView;
@@ -169,7 +170,7 @@ export function couldComeIn(input: OffstageInput & { nearby: string[] }): DraftI
   if (locationId) {
     for (const link of view.links(locationId)) {
       if (!PLACE_TIES.has(link.relType)) continue;
-      offer(link.otherId, link.relType === 'led_by' && link.direction === 'from' ? 'runs this place' : 'tied to this place');
+      offer(link.otherId, link.relType === 'led_by' && link.direction === 'from' ? 'runs this place' : TIE_REASONS[link.relType] ?? 'tied to this place');
     }
   }
   const sightings = new Map<string, Sighting | null>();
