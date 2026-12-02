@@ -7,6 +7,7 @@ const SEEDED_BY = require('../../../shared/seed-provenance.json');
 
 const PACKAGE_PATH = path.join(__dirname, '..', '..', '..', 'assets', 'onboarding', 'evenwell.klwb');
 const SEEDED_KEY = 'onboarding_evenwell_seeded';
+const NARRATORS_KEY = 'narrator_profiles_seeded';
 const SCOPE = 'onboarding';
 const STAGES = new Set(['intro', 'own-character', 'playing']);
 
@@ -110,6 +111,18 @@ function createEvenwellOnboarding({ db, readPackage, importPayload, roleplay, ca
       try { purgeWorkspace(db, workspaceId); clearPending(db, workspaceId); } catch { /* the original error matters more */ }
       throw error;
     }
+  }
+
+  // Once per install, so a narrator the user deletes stays deleted.
+  function ensureNarratorsOnce() {
+    if (db.prepare('SELECT value FROM settings WHERE key = ?').get(NARRATORS_KEY)) return [];
+    const now = Date.now();
+    const missing = NARRATOR_PROFILES.filter(profile => !db.prepare('SELECT 1 FROM writing_profiles WHERE name = ?').get(profile.name));
+    db.transaction(() => {
+      missing.forEach(profile => ensureProfile(profile, now));
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')").run(NARRATORS_KEY);
+    })();
+    return missing.map(profile => profile.name);
   }
 
   // Once per install, fresh or updated; deleting the story never brings it back on its own.
@@ -245,7 +258,7 @@ function createEvenwellOnboarding({ db, readPackage, importPayload, roleplay, ca
 
   const isStory = workspaceId => readState(workspaceId)?.story === story.STORY_ID;
 
-  return { seed, seedOnce, adoptOrigins, getStory, setStage, begin, isStory };
+  return { seed, seedOnce, ensureNarratorsOnce, adoptOrigins, getStory, setStage, begin, isStory };
 }
 
 module.exports = { createEvenwellOnboarding };

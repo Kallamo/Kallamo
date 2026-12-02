@@ -151,6 +151,27 @@ describe('the Evenwell onboarding', () => {
     expect(opened.cast.every((member: any) => member.entityId && !member.opening)).toBe(true);
   });
 
+  test('an install seeded before the narrators shipped gets them once, and never again after a delete', () => {
+    const { onboarding } = createOnboarding();
+    harness.db.prepare("INSERT INTO settings (key, value) VALUES ('onboarding_evenwell_seeded', '1')").run();
+    const names = () => (harness.db.prepare('SELECT name FROM writing_profiles ORDER BY name').all() as any[]).map(row => row.name);
+
+    expect(onboarding.seedOnce()).toBeNull();
+    expect(onboarding.ensureNarratorsOnce()).toEqual(['Narrator · Universal GM', 'Narrator · Universal GM Lite']);
+    expect(names()).toEqual(['Narrator · Universal GM', 'Narrator · Universal GM Lite']);
+
+    harness.db.prepare('DELETE FROM writing_profiles').run();
+    expect(onboarding.ensureNarratorsOnce()).toEqual([]);
+    expect(names()).toEqual([]);
+  });
+
+  test('a fresh install keeps the narrators the seed made, without copies', () => {
+    const { onboarding } = createOnboarding();
+    onboarding.seedOnce();
+    expect(onboarding.ensureNarratorsOnce()).toEqual([]);
+    expect(harness.db.prepare('SELECT COUNT(*) AS count FROM writing_profiles').get()).toEqual({ count: 2 });
+  });
+
   test('each new copy counts up from the highest one still there', () => {
     const { onboarding } = createOnboarding();
     const titleOf = (id: string) => (harness.db.prepare('SELECT title FROM chats WHERE id = ?').get(id) as any).title;

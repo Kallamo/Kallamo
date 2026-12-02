@@ -7058,6 +7058,12 @@ try {
   log.error('[Onboarding] Seeding Evenwell failed:', error);
 }
 try {
+  const added = getEvenwellOnboarding().ensureNarratorsOnce();
+  if (added.length) console.log(`[Onboarding] Added the narrator profiles: ${added.join(', ')}.`);
+} catch (error) {
+  log.error('[Onboarding] Adding the narrator profiles failed:', error);
+}
+try {
   const adopted = getEvenwellOnboarding().adoptOrigins();
   if (adopted.length) console.log(`[Onboarding] Recorded where ${adopted.length} Evenwell ${adopted.length === 1 ? 'story' : 'stories'} came from.`);
 } catch (error) {
