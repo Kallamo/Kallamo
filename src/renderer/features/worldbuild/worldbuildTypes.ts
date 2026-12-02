@@ -231,6 +231,7 @@ export interface WorldbuildApi {
     error?: string;
   }>;
   ensureWorldbuildAwareness(payload: Record<string, unknown>): Promise<{ success: boolean; card?: WorldbuildKnowledgeCard; error?: string }>;
+  worldbuildKnowEachOther(payload: { workspaceId: string; memberIds: string[]; centerId?: string }): Promise<{ success: boolean; added?: number; error?: string }>;
   setWorldbuildKnownFields(payload: Record<string, unknown>): Promise<{ success: boolean; card?: WorldbuildKnowledgeCard; error?: string }>;
   markWorldbuildCurrentFieldsKnown(payload: Record<string, unknown>): Promise<{ success: boolean; card?: WorldbuildKnowledgeCard; error?: string }>;
   setWorldbuildKnownRelationships(payload: Record<string, unknown>): Promise<{ success: boolean; card?: WorldbuildKnowledgeCard; error?: string }>;

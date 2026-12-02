@@ -134,6 +134,7 @@ export default function WorldbuildKnowledgeTab({ workspaceId, entity, entities, 
   const [projection, setProjection] = useState<WorldbuildKnowledgeProjection | null>(null);
   const [selectedCard, setSelectedCard] = useState<WorldbuildKnowledgeCard | null>(null);
   const [addingCard, setAddingCard] = useState(false);
+  const [addingPeople, setAddingPeople] = useState(false);
   const [deletingCard, setDeletingCard] = useState<WorldbuildKnowledgeCard | null>(null);
   const [cardSearch, setCardSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -253,6 +254,7 @@ export default function WorldbuildKnowledgeTab({ workspaceId, entity, entities, 
     setSelectedCard(null);
     setDeletingCard(null);
     setAddingCard(false);
+    setAddingPeople(false);
     setCardSearch('');
     api.getWorldbuildSubjectKnowledge(workspaceId, entity.id).then(result => {
       if (!active || requestId !== projectionRequestRef.current || requestScope !== projectionScopeRef.current) return;
@@ -304,6 +306,17 @@ export default function WorldbuildKnowledgeTab({ workspaceId, entity, entities, 
     setAddingCard(false);
   };
 
+  const addPeople = async (memberIds: string[]) => {
+    const mutationScope = projectionScope;
+    const result = await api.worldbuildKnowEachOther({ workspaceId, centerId: entity.id, memberIds });
+    if (mutationScope !== projectionScopeRef.current) return;
+    if (!result.success) throw new Error(result.error || 'Could not add the people they know.');
+    const reloaded = await reload({ preserveSelection: false });
+    if (!reloaded) return;
+    setAddingPeople(false);
+    showToast(result.added ? `${entity.canonicalName} and ${memberIds.length === 1 ? 'one person' : `${memberIds.length} people`} now know each other.` : 'They already knew each other.', 'success');
+  };
+
   const removeCard = async () => {
     if (!deletingCard) return;
     const mutationScope = projectionScope;
@@ -331,6 +344,7 @@ export default function WorldbuildKnowledgeTab({ workspaceId, entity, entities, 
       </div>
       <span className="flex-1" />
       {calendar && !isPlace && <Button variant="ghost" size="sm" icon={History} aria-pressed={lookingBack} onClick={() => setLookingBack(value => !value)}>Look back</Button>}
+      {surface === 'knowledge' && KNOWS_PEOPLE.has(entity.type) && <Button variant="ghost" size="sm" icon={Users} onClick={() => setAddingPeople(true)}>People they know</Button>}
       {surface === 'knowledge'
         ? <Button variant="ghost" size="sm" icon={Plus} onClick={() => setAddingCard(true)}>Add subject</Button>
         : <Button variant="ghost" size="sm" icon={Plus} onClick={() => setComposeSignal(value => value + 1)}>Add memory</Button>}
@@ -415,6 +429,7 @@ export default function WorldbuildKnowledgeTab({ workspaceId, entity, entities, 
       </div>
       {!isPlace && <Memories key={entity.id} hidden={surface !== 'memories'} loading={loading} workspaceId={workspaceId} owner={entity} projection={currentProjection} api={api} reload={reload} showToast={showToast} calendar={calendar} clock={clock} onOpenEntity={onOpenEntity} composeSignal={composeSignal} />}
 
+      {addingPeople && <AddPeopleModal owner={entity} entities={entities} onClose={() => setAddingPeople(false)} onAdd={addPeople} />}
       {addingCard && <AddCardModal owner={entity} entities={entities} existing={currentProjection?.cards ?? []} onClose={() => setAddingCard(false)} onAdd={addCard} />}
       {selectedCard && currentProjection && (
         <KnowledgeCardModal
@@ -1922,6 +1937,40 @@ function AddCardModal({ owner, entities, existing, onClose, onAdd }: {
       <footer className="flex justify-end gap-2 border-t border-border-subtle px-4 py-4 sm:px-5">
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         <Button onClick={() => onAdd(targetId)} disabled={!targetId}>Add card</Button>
+      </footer>
+    </Modal>
+  );
+}
+
+const KNOWS_PEOPLE = new Set(['Characters', 'Creatures']);
+
+function AddPeopleModal({ owner, entities, onClose, onAdd }: {
+  owner: WorldbuildEntity; entities: WorldbuildEntity[]; onClose(): void; onAdd(memberIds: string[]): Promise<void>;
+}) {
+  const [memberIds, setMemberIds] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const options = useMemo(() => entities
+    .filter(entity => entity.id !== owner.id && entity.status !== 'proposed' && KNOWS_PEOPLE.has(entity.type))
+    .map(entity => ({ id: entity.id, label: entity.canonicalName, aliases: entity.aliases, group: entity.type.replace(/s$/, '') })),
+  [entities, owner.id]);
+  const submit = async () => {
+    setBusy(true);
+    setError('');
+    try { await onAdd(memberIds); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); } finally { setBusy(false); }
+  };
+  return (
+    <Modal onClose={onClose} size="md" title="People they know" icon={Users} iconClassName="text-text-muted">
+      <div className="space-y-4 p-4 sm:p-5">
+        <p className="text-sm leading-relaxed text-text-muted">
+          Choose who {owner.canonicalName} already knows. They know {owner.canonicalName} back. Only who they are is shared, not what each of them knows.
+        </p>
+        <SearchableSelect multiple values={memberIds} onChange={setMemberIds} options={options} ariaLabel="Choose people they know" placeholder="Search for people" />
+        {error && <p role="alert" className="text-xs text-status-danger">{error}</p>}
+      </div>
+      <footer className="flex justify-end gap-2 border-t border-border-subtle px-4 py-4 sm:px-5">
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button onClick={submit} disabled={!memberIds.length || busy}>Add</Button>
       </footer>
     </Modal>
   );

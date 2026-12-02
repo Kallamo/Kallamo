@@ -3922,6 +3922,15 @@ ipcMain.handle('ensure-worldbuild-awareness', async (event, payload = {}) => {
   }
 });
 
+ipcMain.handle('worldbuild-know-each-other', async (event, payload = {}) => {
+  try {
+    return { success: true, ...worldbuildData.knowEachOther(payload) };
+  } catch (e) {
+    console.error('[worldbuild-know-each-other] failed:', e);
+    return { success: false, error: e.message };
+  }
+});
+
 ipcMain.handle('set-worldbuild-known-fields', async (event, payload = {}) => {
   try {
     return { success: true, card: worldbuildData.setKnownFields(payload) };

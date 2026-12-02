@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, Users, X } from 'lucide-react';
+import Button from '../../../components/ui/Button';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
 import { meta } from '../../worldbuild/worldbuildConfig';
 import { FieldLabel, Help } from '../ConfigParts';
@@ -14,12 +15,14 @@ const entityOption = entity => ({
 });
 
 /** The live scene: who is played, where, who and what is present, and the situation. */
-export default function SceneBlock({ sectionRef, settings, scene, groups, locationOptions, onSaveSettings, onSaveScene, onDraftSettings }) {
+export default function SceneBlock({ sectionRef, settings, scene, groups, locationOptions, onSaveSettings, onSaveScene, onDraftSettings, onKnowEachOther }) {
   const nearbyIds = [...new Set([...(scene.possibleObserverIds || []), ...(scene.nearbyIds || [])])];
   const actorOptions = groups.actors.map(entityOption);
   const locationChoices = locationOptions.map(option => ({ ...option, icon: undefined, dotClassName: 'bg-entity-location' }));
   const byId = new Map([...groups.actors, ...groups.items].map(entity => [entity.id, entity]));
   const present = new Set([settings.playerEntityId, ...(scene.participantIds || []), ...nearbyIds].filter(Boolean));
+  const cast = [...present].filter(id => groups.actors.some(actor => actor.id === id));
+  const [acquainting, setAcquainting] = useState(false);
 
   return (
     <div ref={sectionRef} data-section="roleplay-scene" className="scroll-mt-6 border-t border-border-subtle pt-5">
@@ -62,6 +65,23 @@ export default function SceneBlock({ sectionRef, settings, scene, groups, locati
           onRemove={id => onSaveScene({ possibleObserverIds: [], nearbyIds: nearbyIds.filter(item => item !== id) })}
           addLabel="Add someone nearby"
         />
+        <div className="grid gap-4 border-t border-border-subtle py-3.5 md:grid-cols-[9.5rem_minmax(0,1fr)]">
+          <div>
+            <span className="block text-[0.8125rem] font-semibold text-text-secondary">Know each other</span>
+            <Help className="mt-0.5">Who they are, not what each of them knows.</Help>
+          </div>
+          <div className="flex items-center">
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={Users}
+              disabled={cast.length < 2 || acquainting}
+              onClick={async () => { setAcquainting(true); try { await onKnowEachOther(cast); } finally { setAcquainting(false); } }}
+            >
+              Everyone here knows each other
+            </Button>
+          </div>
+        </div>
         <ChipRow
           label="Objects here"
           help="Being here doesn't change who owns them."

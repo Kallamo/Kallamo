@@ -8,6 +8,7 @@ export interface WorldbuildKnowledgeService {
     knownAs?: string;
     audienceType?: 'all-members' | 'selected-members';
   }): unknown;
+  knowEachOther(input: { workspaceId: string; memberIds: string[]; centerId?: string }): { added: number };
   listCards(workspaceId: string, ownerId: string): any[];
   getCard(workspaceId: string, ownerId: string, targetId: string): any;
   setKnownFields(input: { workspaceId: string; ownerId: string; targetId: string; fieldKeys: string[] }): any;

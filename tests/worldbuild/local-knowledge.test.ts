@@ -170,3 +170,26 @@ describe('knowledge shared by the places people work at', () => {
     expect(knowledgeGroupsOf(harness.db, 'ws', bram).map(group => group.kind)).not.toContain('workplace');
   });
 });
+
+describe('people marked as knowing each other', () => {
+  const person = (name: string) => harness.store.createEntity({ workspaceId: 'ws', type: 'Characters', canonicalName: name }).id;
+
+  test('a group knows each other both ways, by who they are only', () => {
+    const [ada, bram, cole] = ['Ada', 'Bram', 'Cole'].map(person);
+    expect(worldbuild.knowEachOther({ workspaceId: 'ws', memberIds: [ada, bram, cole] })).toEqual({ added: 6 });
+    expect(cardTargets(ada)).toEqual([bram, cole].sort());
+    expect(cardTargets(cole)).toEqual([ada, bram].sort());
+    const card = worldbuild.getKnowledgeCard('ws', bram, ada);
+    expect(card.knownFieldKeys).toEqual([]);
+    expect(card.sources.map((source: any) => source.sourceType)).toEqual(['manual']);
+    expect(worldbuild.knowEachOther({ workspaceId: 'ws', memberIds: [ada, bram, cole] })).toEqual({ added: 0 });
+  });
+
+  test('from one sheet, only the pairs with that person are made', () => {
+    const [ada, bram, cole] = ['Ada', 'Bram', 'Cole'].map(person);
+    worldbuild.knowEachOther({ workspaceId: 'ws', centerId: ada, memberIds: [bram, cole] });
+    expect(cardTargets(ada)).toEqual([bram, cole].sort());
+    expect(cardTargets(bram)).toEqual([ada]);
+    expect(cardTargets(cole)).toEqual([ada]);
+  });
+});

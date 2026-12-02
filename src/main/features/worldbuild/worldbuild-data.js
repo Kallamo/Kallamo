@@ -714,6 +714,7 @@ function createWorldbuildDataService(db) {
     listKnowledgeCards: knowledgeCards.listCards,
     getKnowledgeCard: knowledgeCards.getCard,
     ensureAwareness: knowledgeCards.ensureAwareness,
+    knowEachOther: knowledgeCards.knowEachOther,
     setKnownFields: knowledgeCards.setKnownFields,
     markCurrentFieldsKnown: knowledgeCards.markCurrentFieldsKnown,
     setKnownRelationships: knowledgeCards.setKnownRelationships,

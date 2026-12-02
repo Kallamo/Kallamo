@@ -318,6 +318,11 @@ export default function RoleplayModeSection({ workspaceId, api, showToast, regis
               onSaveSettings={saveSettings}
               onDraftSettings={patch => setSettings(current => ({ ...current, ...patch }))}
               onSaveScene={saveScene}
+              onKnowEachOther={async memberIds => {
+                const result = await api.worldbuildKnowEachOther({ workspaceId, memberIds });
+                if (!result?.success) return showToast(result?.error || 'Could not save who knows whom.', 'error');
+                showToast(result.added ? `The ${memberIds.length} people here now know each other.` : 'They already knew each other.', 'success');
+              }}
             />
           </div>
         )}

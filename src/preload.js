@@ -228,6 +228,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveWorldbuildSubjectEntry: (payload) => ipcRenderer.invoke('save-worldbuild-subject-entry', payload),
   deleteWorldbuildSubjectEntry: (payload) => ipcRenderer.invoke('delete-worldbuild-subject-entry', payload),
   ensureWorldbuildAwareness: (payload) => ipcRenderer.invoke('ensure-worldbuild-awareness', payload),
+  worldbuildKnowEachOther: (payload) => ipcRenderer.invoke('worldbuild-know-each-other', payload),
   setWorldbuildKnownFields: (payload) => ipcRenderer.invoke('set-worldbuild-known-fields', payload),
   markWorldbuildCurrentFieldsKnown: (payload) => ipcRenderer.invoke('mark-worldbuild-current-fields-known', payload),
   setWorldbuildKnownRelationships: (payload) => ipcRenderer.invoke('set-worldbuild-known-relationships', payload),

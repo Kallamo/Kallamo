@@ -123,6 +123,35 @@ function createWorldbuildKnowledgeService(db) {
     return { workspaceId, ownerId, targetId };
   }
 
+  /**
+   * People who already know each other, both ways, as cards the author added. With a centerId only
+   * the pairs that include it are made. A pair that already holds a card keeps it as it is.
+   */
+  function knowEachOther(input = {}) {
+    const workspaceId = requireText(input.workspaceId, 'workspaceId');
+    const memberIds = normalizeIds(input.memberIds);
+    const centerId = cleanOptionalText(input.centerId);
+    if (centerId && !memberIds.includes(centerId)) memberIds.unshift(centerId);
+    if (memberIds.length < 2) throw new Error('Choose at least two people.');
+    const sourceId = `group:${crypto.randomUUID()}`;
+    const known = cached(`
+      SELECT 1 FROM worldbuild_knowledge_cards
+      WHERE workspace_id = ? AND owner_id = ? AND target_id = ? AND status = 'active'
+    `);
+    let added = 0;
+    db.transaction(() => {
+      for (const ownerId of memberIds) {
+        for (const targetId of memberIds) {
+          if (ownerId === targetId || (centerId && ownerId !== centerId && targetId !== centerId)) continue;
+          if (known.get(workspaceId, ownerId, targetId)) continue;
+          grantAwareness({ workspaceId, ownerId, targetId, sourceType: 'manual', sourceId });
+          added += 1;
+        }
+      }
+    })();
+    return { added };
+  }
+
   function listCards(workspaceId, ownerId) {
     const projectId = requireText(workspaceId, 'workspaceId');
     const subjectId = requireText(ownerId, 'ownerId');
@@ -731,6 +760,7 @@ function createWorldbuildKnowledgeService(db) {
 
   return {
     ensureAwareness,
+    knowEachOther,
     listCards,
     getCard,
     setKnownFields,
