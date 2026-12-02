@@ -155,17 +155,22 @@ end up on the original.
   A reference to something that does not exist or is of the wrong kind is dropped.
 - **Places need a home.** A spot or place is created on its own only inside an area or place that
   already exists; without one it waits for review.
-- **Filled at birth.** Right after a sheet is created (provisional or confirmed), one short call
-  reads the turn that brought it in and fills the part of the sheet that says what it is, so the
-  next turn already reads it (`features/worldbuild/first-fill.js`): a character's Identity (status,
-  gender, age, the race the scene names if the world has it), a creature's Details, an item's
-  Details and a location's Overview without the description, and for every type the user's fields
-  placed in those sections or in none, each by its own AI guidance and options. Read-only and
-  hidden fields are never written; a field still at its default counts as empty. What the scene
-  states or plainly shows is filled (pronouns, an evident age, a role); what it gives no ground for
-  stays empty. Level, attributes and skills come with the proposal's starting profile when the
-  world has progression. Description, lore, appearance, personality and links to places wait for
-  Update entities. The message diagnostics list what each new sheet got under `firstFill`.
+- **Written at birth.** Right after a sheet is created (provisional or confirmed), one call reads
+  the turn that brought it in (`features/worldbuild/first-fill.js`). A character, a single creature,
+  an item or a location is written whole: every empty native field and every read-write field of the
+  user's, wherever it sits, each by its own AI guidance and options. The scene is the constraint:
+  what it states or plainly shows (pronouns, an evident age, a role, the proposal's description for
+  looks) is marked shown, and the rest is made up to fit the world and the record's part in the
+  scene, plainly, never a secret or a power the scene does not hint at. The name stays the
+  provisional one, and links come from the scene only: the race it names, never an invented one.
+  Made-up values are kept in `inventedAtCreation`; while a field still holds that value, Update
+  entities is told it was made up and replaces it whole when the story shows otherwise. Characters
+  and single creatures also get their level, attributes and skills within the world's ranges, with
+  the triage's starting profile as a hint; a provisional sheet keeps them on its change until it is
+  approved. A creature group, a race and a faction only take what the scene shows, from the
+  sections that say what they are. Read-only and hidden fields are never written; a field still at
+  its default counts as empty. The message diagnostics list, per new sheet, what was shown, what
+  was made up, what stayed empty and a failed call, under `firstFill`.
 
 ## Changing what is stored
 

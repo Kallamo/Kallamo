@@ -53,6 +53,7 @@ const {
     entityDataFacts
 } = require('./features/worldbuild/entity-fields');
 const { decodeEntityUpdate, isEntityUpdateShape } = require('./features/worldbuild/entity-update-protocol');
+const { inventedFieldKeys } = require('./features/worldbuild/first-fill');
 const { buildLorePrompt, buildLoreAppendPrompt, buildSpoilerRetryNote, validateEntityLore, validateEntityLoreAppend } = require('./features/worldbuild/entity-lore');
 const { precedingPassageText, entitySkillContext } = require('./features/worldbuild/entity-update-context');
 const { buildNarrativeOptionPalette } = require('./features/worldbuild/narrative-options');
@@ -3436,7 +3437,7 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
             referenceIds.set(proposal.referenceId, change.entityId);
             allowedEntityIds.add(change.entityId);
             if (proposal.type === 'Characters' || (proposal.type === 'Creatures' && proposal.scope !== 'group')) actorIds.add(change.entityId);
-            narrativeIntroductions.push({ proposal, entityId: change.entityId, created: Boolean(change.createdEntity) });
+            narrativeIntroductions.push({ proposal, entityId: change.entityId, changeId: change.id, created: Boolean(change.createdEntity) });
         }
     }
     const resolveReference = value => referenceIds.get(value) || value;
@@ -3591,7 +3592,9 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
         narrativeResponse,
         role,
         telemetry: narrativeTelemetry,
-        labels: entityLabels
+        labels: entityLabels,
+        narrativeEntities,
+        profileGuide: newCharacterProfile
     });
     const appliedLocationId = roleplay.getScene(workspaceId)?.locationId;
     const endLocationId = (rejectedSceneChange ? null : routedResult.scenePatch?.locationId) || appliedLocationId;
@@ -6948,15 +6951,18 @@ async function fillEntityFieldGaps({ workspaceId, entityIds, candidatesByEntity,
 const FIRST_FILL_SCENE_CHARS = 16000;
 
 /**
- * One answer per field for each sheet this turn created, read from this turn alone. Values go on the
- * sheet directly: a provisional sheet is reviewed whole, and an automatic one was the user's choice.
+ * Each sheet this turn created, filled from this turn alone. A person, single creature, item or place
+ * is written whole, its open fields made up to fit; other types take what the scene shows. Values go
+ * on the sheet directly: a provisional sheet is reviewed whole, and an automatic one was the user's choice.
  */
-async function fillNewEntitySheets({ workspaceId, created, userMessage, narrativeResponse, role, telemetry, labels }) {
+async function fillNewEntitySheets({ workspaceId, created, userMessage, narrativeResponse, role, telemetry, labels, narrativeEntities, profileGuide }) {
     if (!created.length || !role?.executor) return [];
-    const { buildFirstFillSystemPrompt } = require('./features/worldbuild/entity-update-prompts');
-    const { buildFieldGapSchema } = require('./features/worldbuild/entity-update-schema');
-    const { FIRST_FILL_GUIDANCE, firstFillFields } = require('./features/worldbuild/first-fill');
-    const systemPrompt = buildFirstFillSystemPrompt({ languageInstruction: getSystemLanguageInstruction(), sourceLanguageInstruction: getSourceLanguageInstruction() });
+    const { buildFirstFillSystemPrompt, buildNewSheetSystemPrompt } = require('./features/worldbuild/entity-update-prompts');
+    const { buildFieldGapSchema, buildNewSheetSchema } = require('./features/worldbuild/entity-update-schema');
+    const { FIRST_FILL_GUIDANCE, NEW_SHEET_GUIDANCE, firstFillFields, newSheetFields, isWrittenWhole } = require('./features/worldbuild/first-fill');
+    const promptOptions = { languageInstruction: getSystemLanguageInstruction(), sourceLanguageInstruction: getSourceLanguageInstruction() };
+    const extractPrompt = buildFirstFillSystemPrompt(promptOptions);
+    const wholePrompt = buildNewSheetSystemPrompt(promptOptions);
     const definitions = db.prepare(`
         SELECT field_id AS id, field_key AS key, label, value_type AS valueType, options_json AS optionsJson,
           constraints_json AS constraintsJson, ai_access AS aiAccess, ai_guidance AS aiGuidance,
@@ -6969,18 +6975,16 @@ async function fillNewEntitySheets({ workspaceId, created, userMessage, narrativ
     const scene = `${String(userMessage || '').trim()}\n\n${stripReasoning(narrativeResponse || '').trim()}`.slice(-FIRST_FILL_SCENE_CHARS);
     const parseJson = value => { try { return JSON.parse(value || 'null'); } catch { return null; } };
 
-    const fillOne = async ({ entityId, proposal }) => {
+    const fillOne = async ({ entityId, proposal, changeId }) => {
         const ent = entitiesStore.getEntity(entityId);
         if (!ent) return null;
+        const whole = isWrittenWhole(ent);
         const customDefinitions = definitions.all(workspaceId, ent.type).map(row => ({
             ...row, options: parseJson(row.optionsJson) || [], constraints: parseJson(row.constraintsJson) || {},
             hasDefault: row.hasDefault === 1, defaultValue: parseJson(row.defaultJson)
         }));
-        const { native, custom } = firstFillFields(ent, {
-            allowedNative: enrichFieldsForEntity(ent),
-            customDefinitions,
-            layout: parseJson(templateOf.get(workspaceId, ent.type)?.json) || {}
-        });
+        const fieldOptions = { allowedNative: enrichFieldsForEntity(ent), customDefinitions, layout: parseJson(templateOf.get(workspaceId, ent.type)?.json) || {} };
+        const { native, custom } = whole ? newSheetFields(ent, fieldOptions) : firstFillFields(ent, fieldOptions);
         const gaps = [
             ...native.map(key => ({ key, label: key })),
             ...custom.map(field => ({ key: `customFields.${field.key}`, label: field.label, custom: field }))
@@ -6992,21 +6996,37 @@ async function fillNewEntitySheets({ workspaceId, created, userMessage, narrativ
             raceCandidates = relationCandidates(all, ent, raceSpec).filter(candidate => textMentionsEntity(scene, entityMentionNames(candidate)));
             if (raceCandidates.length) gaps.push({ key: 'link.race', label: raceSpec.label, spec: raceSpec });
         }
-        if (!gaps.length) return { name: ent.canonicalName, filled: [], absent: [] };
+        const member = ent.type === 'Characters' || ent.type === 'Creatures';
+        const profiled = Boolean(whole && member && profileGuide && changeId && narrativeEntities);
+        const report = { name: ent.canonicalName, filled: [], invented: [], absent: [] };
+        if (!gaps.length && !profiled) return report;
 
         const fieldLines = gaps.map(gap => {
             if (gap.spec) return `- ${gap.key} (${gap.label}): one candidate name, from [${raceCandidates.map(candidate => candidate.canonicalName).join(', ')}]. ${ENRICH_RELATION_GUIDANCE[`${ent.type}.race`] || ''}`;
             if (gap.custom) return `- ${gap.key} (${gap.label}): ${customFieldPromptShape(gap.custom)}. ${gap.custom.aiGuidance || `Only the meaning expressed by “${gap.label}”.`}`;
             const shape = ENRICH_ENUMS[gap.key] ? `one of [${ENRICH_ENUMS[gap.key].join(', ')}]` : 'a concise literal value';
-            return `- ${gap.key}: ${shape}. ${FIRST_FILL_GUIDANCE[gap.key] || ENRICH_FIELD_GUIDANCE[gap.key] || ''}`;
+            const guidance = whole
+                ? `${NEW_SHEET_GUIDANCE[gap.key] || ''} Shown: ${FIRST_FILL_GUIDANCE[gap.key] || ENRICH_FIELD_GUIDANCE[gap.key] || 'what the scene states.'}`
+                : FIRST_FILL_GUIDANCE[gap.key] || ENRICH_FIELD_GUIDANCE[gap.key] || '';
+            return `- ${gap.key}: ${shape}. ${guidance}`;
         });
         const filled = {};
         for (const field of enrichFieldsForEntity(ent)) if (ent.data?.[field] != null && String(ent.data[field]).trim()) filled[field] = ent.data[field];
+        const hint = proposal?.startingProfile;
+        const progressionLines = profiled
+            ? `\nPROGRESSION (answer "profile"): ${JSON.stringify(profileGuide)}\n` +
+                (hint ? `Hint from the scene analysis: ${JSON.stringify({
+                    level: hint.level,
+                    attributes: Object.fromEntries((hint.attributes || []).map(item => [item.name, item.value])),
+                    skills: Object.fromEntries((hint.skills || []).map(item => [item.name, item.rankName]))
+                })}\n` : '')
+            : '';
         const prompt = `RECORD: ${ent.canonicalName} (${ent.type.replace(/s$/, '')})\nAliases: ${ent.aliases?.join(', ') || '(none)'}\n` +
             `ENTITY TYPE CONTRACT:\n${ENRICH_TYPE_GUIDANCE[ent.type] || 'A persistent canonical world entity.'}\n` +
             (proposal?.description ? `How the scene introduced it: ${String(proposal.description).slice(0, 800)}\n` : '') +
             (Object.keys(filled).length ? `Filled fields: ${JSON.stringify(filled)}\n` : '') +
-            `\nEMPTY FIELDS (answer each one):\n${fieldLines.join('\n')}\n` +
+            (whole ? `\nFIELDS (answer each one):\n${fieldLines.join('\n') || '(none)'}\n` : `\nEMPTY FIELDS (answer each one):\n${fieldLines.join('\n')}\n`) +
+            progressionLines +
             `\nSCENE:\n[S1 | the scene it first appeared in]\n${scene}`;
 
         let response;
@@ -7014,57 +7034,81 @@ async function fillNewEntitySheets({ workspaceId, created, userMessage, narrativ
             response = await sendNarrativeJson({
                 apiProfileId: role.executor.apiProfileId,
                 model: role.executor.model,
-                systemPrompt: labels.encode(systemPrompt),
+                systemPrompt: labels.encode(whole ? wholePrompt : extractPrompt),
                 chatHistory: [],
                 newPrompt: labels.encode(prompt),
-                temperature: 0.1,
-                maxTokens: Math.min(3000, 400 + gaps.length * 300),
+                temperature: whole ? 0.6 : 0.1,
+                maxTokens: Math.min(4000, (whole ? 600 : 400) + gaps.length * 300 + (profiled ? 400 : 0)),
                 maxPayloadTokens: workspacePayloadTokens(workspaceId),
                 manualMode: false,
                 manualJson: null,
                 cacheScope: `${workspaceId}::first-fill`
-            }, buildFieldGapSchema(), 'New sheet', telemetry);
+            }, whole ? buildNewSheetSchema({ profile: profiled }) : buildFieldGapSchema(), 'New sheet', telemetry);
         } catch (error) {
             console.warn(`[First fill] ${ent.canonicalName} failed:`, cleanErrorMessage(error));
-            return { name: ent.canonicalName, filled: [], absent: gaps.map(gap => gap.label), error: cleanErrorMessage(error) };
+            return { ...report, absent: gaps.map(gap => gap.label), error: cleanErrorMessage(error) };
         }
-        const answers = safeParseObject(labels.decode(response))?.fields;
+        const answer = safeParseObject(labels.decode(response));
+        const answers = Array.isArray(answer?.fields) ? answer.fields : [];
         const fresh = entitiesStore.getEntity(ent.id) || ent;
         const data = { ...(fresh.data || {}) };
         const customValues = { ...(data.customFields && typeof data.customFields === 'object' ? data.customFields : {}) };
-        const report = { name: ent.canonicalName, filled: [], absent: [] };
+        const invented = {};
         for (const gap of gaps) {
-            const reply = (Array.isArray(answers) ? answers : []).find(item => item && item.key === gap.key);
+            const reply = answers.find(item => item && item.key === gap.key);
+            const madeUp = whole && reply?.source === 'invented';
             const support = String(reply?.support || '').trim();
-            const shown = reply?.status === 'found' && support && (Array.isArray(reply.evidence) ? reply.evidence : []).map(String).includes('S1');
-            const raw = shown ? decodeEntityUpdate({ changes: [{ kind: 'field', key: gap.key, value: reply.value, support, evidence: ['S1'] }] }).data[gap.key]?.value : undefined;
-            let accepted = false;
+            // At birth the scene is the only passage, so a value it shows needs no citation.
+            const usable = whole ? Boolean(reply) && !(madeUp && gap.spec) : reply?.status === 'found' && Boolean(support);
+            const raw = usable ? decodeEntityUpdate({ changes: [{ kind: 'field', key: gap.key, value: reply.value, support, evidence: ['S1'] }] }).data[gap.key]?.value : undefined;
+            let accepted;
             if (raw !== undefined && gap.spec) {
                 const name = String(Array.isArray(raw) ? raw[0] : raw).trim();
                 const chosen = raceCandidates.find(candidate => foldText(candidate.canonicalName) === foldText(name));
                 if (chosen) {
                     applyProposedLink(ent.id, { relType: gap.spec.relType, from: gap.spec.from, single: !!gap.spec.single, targetId: chosen.id }, workspaceId);
-                    accepted = true;
+                    accepted = chosen.canonicalName;
                 }
             } else if (raw !== undefined && gap.custom) {
                 const isNumeric = gap.custom.valueType === 'number' || gap.custom.valueType === 'range';
-                const value = isNumeric && isUnsupportedNumericDelta(raw, support) ? undefined : normalizeCustomProposalValue(raw, gap.custom, workspaceId);
+                const value = !whole && isNumeric && isUnsupportedNumericDelta(raw, support) ? undefined : normalizeCustomProposalValue(raw, gap.custom, workspaceId);
                 if (value !== undefined) {
                     customValues[gap.custom.key] = value;
-                    accepted = true;
+                    accepted = value;
                 }
             } else if (raw !== undefined) {
                 let value = String(raw ?? '').trim();
                 if (ENRICH_ENUMS[gap.key]) value = ENRICH_ENUMS[gap.key].find(option => option.toLowerCase() === value.toLowerCase()) || '';
                 if (value) {
                     data[gap.key] = value;
-                    accepted = true;
+                    accepted = value;
                 }
             }
-            (accepted ? report.filled : report.absent).push(gap.label);
+            if (accepted === undefined) report.absent.push(gap.label);
+            else if (madeUp) {
+                invented[gap.key] = accepted;
+                report.invented.push(gap.label);
+            } else report.filled.push(gap.label);
         }
-        if (report.filled.length) {
-            entitiesStore.updateEntity(ent.id, { data: { ...data, ...(Object.keys(customValues).length ? { customFields: customValues } : {}) } });
+        if (report.filled.length || report.invented.length) {
+            entitiesStore.updateEntity(ent.id, { data: {
+                ...data,
+                ...(Object.keys(customValues).length ? { customFields: customValues } : {}),
+                ...(Object.keys(invented).length ? { inventedAtCreation: invented } : {})
+            } });
+        }
+        if (profiled && answer?.profile && typeof answer.profile === 'object') {
+            const raw = answer.profile;
+            try {
+                const profile = narrativeEntities.setStartingProfile(workspaceId, changeId, {
+                    level: raw.level,
+                    attributes: Object.fromEntries((Array.isArray(raw.attributes) ? raw.attributes : []).map(item => [item?.name, item?.value])),
+                    skills: Object.fromEntries((Array.isArray(raw.skills) ? raw.skills : []).map(item => [item?.name, item?.rank]))
+                });
+                if (profile) report.profile = describeStartingProfile(profile);
+            } catch (error) {
+                report.profileError = cleanErrorMessage(error);
+            }
         }
         return report;
     };
@@ -7072,6 +7116,14 @@ async function fillNewEntitySheets({ workspaceId, created, userMessage, narrativ
         console.warn('[First fill] Skipped a sheet:', error.message);
         return null;
     })))).filter(Boolean);
+}
+
+function describeStartingProfile(profile) {
+    return [
+        profile.level ? `level ${profile.level}` : '',
+        ...(profile.attributes || []).map(item => `${item.name} ${item.value}`),
+        ...(profile.skills || []).map(item => `${item.name} (${item.rankName})`)
+    ].filter(Boolean).join(', ');
 }
 
 // A lore's sentences, keeping a spoiler span whole even when it holds several sentences.
@@ -7643,6 +7695,7 @@ async function enrichEntities(workspaceId, progressCallback = null, { entityIds 
             ? `The player character is ${playerEntity.canonicalName} (id ${playerEntity.id})${playerEntity.id === ent.id ? ', this record' : ''}.\n`
             : '';
         const canonKinds = ['field', 'link', ...(allowLore ? ['history'] : []), ...(skillContext ? ['skill'] : [])];
+        const inventedKeys = inventedFieldKeys(ent.data);
         const canonPrompt = evidence =>
             `RECORD TYPE: ${ent.type.replace(/s$/, '')}\n` +
             `ENTITY TYPE CONTRACT:\n${ENRICH_TYPE_GUIDANCE[ent.type] || 'A persistent canonical world entity.'}\n` +
@@ -7656,6 +7709,7 @@ async function enrichEntities(workspaceId, progressCallback = null, { entityIds 
             (allowLore ? `Lore (background): ${ent.lore ? ent.lore : '(no lore yet)'}\n` : '') +
             (Object.keys(currentData).length ? `Current fields: ${JSON.stringify(currentData)}\n` : '') +
             (Object.keys(currentCustomFields).length ? `Current custom fields (read-only fields are context and must never be proposed): ${JSON.stringify(currentCustomFields)}\n` : '') +
+            (inventedKeys.length ? `Made up when the record was created, not yet shown by the story: ${inventedKeys.join(', ')}. Replace any of them whole when the evidence shows otherwise, keeping none of its parts.\n` : '') +
             (currentLinks.length ? `Current links: ${JSON.stringify(currentLinks)}\n` : '') +
             (systemContext ? `\nCANONICAL SYSTEM / CONCEPT CONTEXT:\n${systemContext}\n` : '') +
             `\nNEW STORY EVIDENCE (chronological):\n${evidence}`;

@@ -89,6 +89,29 @@ function buildFieldGapSchema() {
   return FIELD_GAP_SCHEMA;
 }
 
+// A sheet written whole says, per field, whether the scene showed the value or it was made up.
+const NEW_SHEET_FIELDS = {
+  type: 'array',
+  items: strictObject({
+    key: { type: 'string' },
+    source: { type: 'string', enum: ['shown', 'invented'] },
+    value: { type: 'string' },
+  }),
+};
+const NEW_SHEET_SCHEMA = strictObject({ fields: NEW_SHEET_FIELDS });
+const NEW_SHEET_PROFILE_SCHEMA = strictObject({
+  fields: NEW_SHEET_FIELDS,
+  profile: strictObject({
+    level: { type: 'number' },
+    attributes: { type: 'array', items: strictObject({ name: { type: 'string' }, value: { type: 'number' } }) },
+    skills: { type: 'array', items: strictObject({ name: { type: 'string' }, rank: { type: 'string' } }) },
+  }),
+});
+
+function buildNewSheetSchema({ profile = false } = {}) {
+  return profile ? NEW_SHEET_PROFILE_SCHEMA : NEW_SHEET_SCHEMA;
+}
+
 // A cleaned lore keeps sentences of the current one word for word; nothing new is written.
 const LORE_CLEANUP_SCHEMA = strictObject({
   keep: { type: 'array', items: { type: 'number' } },
@@ -107,5 +130,6 @@ module.exports = {
   buildEntityUpdateSchema,
   buildEntityLoreSchema,
   buildFieldGapSchema,
+  buildNewSheetSchema,
   buildLoreCleanupSchema,
 };

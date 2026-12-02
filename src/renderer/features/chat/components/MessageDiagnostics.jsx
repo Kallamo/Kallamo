@@ -3,6 +3,7 @@ import { Activity, ChevronDown, ChevronRight, ChevronUp, Copy } from 'lucide-rea
 import Tooltip from '../../../components/ui/Tooltip';
 import { describeSpanCheck, formatFrameTime } from '../frame-format';
 import {
+  describeNewSheet,
   describeSceneLocation,
   diagnosticText,
   formatAgenticTrace,
@@ -786,6 +787,22 @@ function NarrativeView({ debug, names, copy }) {
         <div>
           <SectionTitle>Location</SectionTitle>
           <p className={`text-xs select-text ${sceneRejected ? 'text-status-warning' : 'text-text-secondary'}`}>{sceneLocation}</p>
+        </div>
+      )}
+
+      {Array.isArray(state.firstFill) && state.firstFill.length > 0 && (
+        <div>
+          <SectionTitle>New sheets · {state.firstFill.length}</SectionTitle>
+          <ul className="space-y-1">
+            {state.firstFill.map((sheet, index) => (
+              <li key={`${sheet.name}:${index}`} className="text-xs text-text-muted select-text">
+                <span className="text-text-secondary">{sheet.name}</span>
+                {describeNewSheet(sheet).map(part => (
+                  <span key={part.text} className={part.warning ? 'text-status-warning' : undefined}> · {part.text}</span>
+                ))}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

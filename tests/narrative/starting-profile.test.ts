@@ -93,4 +93,28 @@ describe('A new character starting profile', () => {
     expect(again.entityId).toBe(first.entityId);
     expect(progression.getEntityProgress(WS, first.entityId!).level).toBe(1);
   });
+
+  test('a sheet written at birth takes the profile made for it, and a provisional one keeps it for approval', () => {
+    const created = entities.resolveOrPropose(WS, 'turn-1', proposal({ name: 'Bren', referenceId: 'new:bren', description: 'A guard at the gate.' }));
+    expect(entities.setStartingProfile(WS, created.id, { level: 3, attributes: { Strength: 14 }, skills: { Swordplay: 'Novice' } }))
+      .toEqual(expect.objectContaining({ level: 3 }));
+    expect(progression.getEntityProgress(WS, created.entityId!).level).toBe(3);
+    expect(skills.getEntitySkills(WS, created.entityId!).skills).toEqual([expect.objectContaining({ key: 'swordplay', rankName: 'Novice' })]);
+
+    const policy = { characters: 'review' } as never;
+    const waiting = entities.resolveOrPropose(WS, 'turn-2', proposal({ name: 'Ferryman', referenceId: 'new:ferry' }), { policy });
+    expect(waiting).toMatchObject({ status: 'pending', createdEntity: true });
+    entities.setStartingProfile(WS, waiting.id, { level: 4 });
+    expect(progression.getEntityProgress(WS, waiting.entityId!).level).toBe(1);
+    entities.resolveChange(WS, waiting.id, 'approved');
+    expect(progression.getEntityProgress(WS, waiting.entityId!).level).toBe(4);
+  });
+
+  test('someone who already existed is never given a profile at birth', () => {
+    const first = entities.resolveOrPropose(WS, 'turn-1', proposal());
+    const again = entities.resolveOrPropose(WS, 'turn-2', proposal());
+    expect(again.createdEntity).toBe(false);
+    expect(entities.setStartingProfile(WS, again.id, { level: 9 })).toBeUndefined();
+    expect(progression.getEntityProgress(WS, first.entityId!).level).toBe(1);
+  });
 });

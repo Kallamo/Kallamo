@@ -246,6 +246,25 @@ export class NarrativeEntitySystem {
     `).all(workspaceId) as Array<Record<string, unknown>>).map(hydrateChange);
   }
 
+  /**
+   * The level, attributes and skills a sheet this turn created was given. A confirmed sheet takes
+   * them now; a provisional one keeps them on its change until it is approved.
+   */
+  setStartingProfile(workspaceId: string, changeId: string, input: unknown): StartingProfile | undefined {
+    const change = this.getChange(workspaceId, changeId);
+    const { proposal } = change ?? {};
+    if (!change?.entityId || !change.createdEntity || !proposal) return undefined;
+    if (proposal.type !== 'Characters' && !(proposal.type === 'Creatures' && proposal.scope !== 'group')) return undefined;
+    const profile = resolveStartingProfile(this.db, workspaceId, input);
+    if (!profile) return undefined;
+    const row = this.db.prepare('SELECT status FROM entities WHERE workspaceId = ? AND id = ?')
+      .get(workspaceId, change.entityId) as { status: string } | undefined;
+    if (!row) return undefined;
+    if (row.status === 'proposed') this.saveProposal(workspaceId, changeId, { ...proposal, startingProfile: profile });
+    else applyStartingProfile(this.db, workspaceId, change.entityId, profile, change.provenanceId);
+    return profile;
+  }
+
   resolveChange(workspaceId: string, changeId: string, decision: 'approved' | 'rejected', classification: NarrativeEntityClassification = {}): NarrativeEntityChange {
     const change = this.getChange(workspaceId, changeId);
     if (!change) throw new Error('Narrative entity change was not found.');

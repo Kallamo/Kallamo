@@ -107,6 +107,26 @@ function buildFirstFillSystemPrompt({ languageInstruction = '', sourceLanguageIn
   ].filter(Boolean).join('\n');
 }
 
+// A person, creature, item or place the story just met is written whole: the scene decides what it
+// shows, and the rest is made up to fit, so the sheet is usable at once and the story can correct it.
+function buildNewSheetSystemPrompt({ languageInstruction = '', sourceLanguageInstruction = '' } = {}) {
+  return [
+    languageInstruction,
+    sourceLanguageInstruction,
+    'A story scene just brought a new record into the world bible. Write its sheet in full, so it is usable from the next scene on.',
+    'Return one valid JSON object and nothing else: {"fields":[{"key":"<field key>","source":"shown","value":"<JSON encoded value>"}]}, plus "profile" when the request has a PROGRESSION block.',
+    'Answer EVERY field listed under FIELDS exactly once. source "shown" when the scene states or plainly shows the value: the pronouns used for someone, an evident age, a role they visibly hold, what an object is used for. source "invented" when the scene says nothing of it: make up a value that fits the world, the record\'s part in the scene and everything the scene shows. What the scene shows always wins over invention, and an invented value never contradicts it.',
+    'Invent plainly: an ordinary, plausible value for who or what this is. Never a secret identity, a hidden power, noble blood or a tragic past the scene does not hint at. A race\'s or people\'s general traits may shape an invented value; they never make it shown.',
+    'A link field (key starting with link.) is never invented: give one candidate name exactly when the scene shows it, otherwise an empty value with source "shown".',
+    'The record\'s name is not a field: keep it as it is.',
+    'Each field says what it holds. A field the author described is read by that description: follow it over these words. A choice field takes one of its options exactly; a number stays inside its range.',
+    'Encode values as JSON inside value: plain text remains plain text, numbers use "12", booleans use "true", lists use "[\\"one\\",\\"two\\"]".',
+    'A passing state of this scene (a pose, a mood, today\'s clothes, a fresh wound) never fills a lasting field.',
+    'PROFILE: the level, attributes and skills the record has as it enters the story, inside the ranges the PROGRESSION block gives. An ordinary person sits at or near the starting values; a veteran, a master of a craft or a beast known for its strength sits higher. Use only the names listed there, and level 1 when the world has no levels. A hint from the scene analysis may come with it: keep to it unless the scene shows otherwise.',
+    'Text between || and || is a spoiler; keep it inside its markers.',
+  ].filter(Boolean).join('\n');
+}
+
 function buildLoreCleanupSystemPrompt({ languageInstruction = '' } = {}) {
   return [
     languageInstruction,
@@ -121,5 +141,6 @@ module.exports = {
   buildNarrativeSystemPrompt,
   buildFieldGapSystemPrompt,
   buildFirstFillSystemPrompt,
+  buildNewSheetSystemPrompt,
   buildLoreCleanupSystemPrompt,
 };

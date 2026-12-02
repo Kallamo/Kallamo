@@ -341,3 +341,14 @@ export const holdDeferredFrames = (messages, frames, { analyzing = false } = {})
   }
   return held;
 };
+
+// One sheet the turn created: what the scene showed, what was made up to fit, what stayed empty.
+export const describeNewSheet = sheet => [
+  sheet.filled?.length && { text: `shown: ${sheet.filled.join(', ')}` },
+  sheet.invented?.length && { text: `made up: ${sheet.invented.join(', ')}` },
+  sheet.profile && { text: `starts at ${sheet.profile}` },
+  sheet.absent?.length && { text: `left empty: ${sheet.absent.join(', ')}`, warning: true },
+  sheet.error && { text: `the call failed: ${sheet.error}`, warning: true },
+  sheet.profileError && { text: `profile not applied: ${sheet.profileError}`, warning: true },
+  !sheet.filled?.length && !sheet.invented?.length && !sheet.absent?.length && !sheet.profile && !sheet.error && { text: 'nothing to fill' },
+].filter(Boolean);
