@@ -613,3 +613,28 @@ describe('which requests teach the token ratio', () => {
     expect(parseStreamChunk({ usageMetadata: { promptTokenCount: 930 } }, 'google ai').inputTokens).toBe(930);
   });
 });
+
+describe('the {session} header', () => {
+  const headersFor = async (params: Record<string, unknown>) => {
+    const database = createDatabase({ provider: 'Local', baseUrl: 'http://localhost:1234/v1', customConfig: { extraHeaders: 'x-opencode-session: {session}' } });
+    const request = await buildRequest({ apiProfileId: 'api-profile', model: 'qwen3-8b', systemPrompt: 'Rules.', newPrompt: 'Go.', maxTokens: 200, ...params }, { database });
+    return request.requestHeaders;
+  };
+
+  test('is one value per workspace, whatever cache scope each call uses', async () => {
+    const narrator = await headersFor({ sessionKey: 'chat-1', promptCache: { policy: 'conversation', scopeId: 'chat-1::profile', stable: 'Rules.', volatile: '' } });
+    const update = await headersFor({ sessionKey: 'chat-1', promptCache: { policy: 'conversation', scopeId: 'entity-update-fields:chat-1', stable: 'Rules.', volatile: '' } });
+    const desk = await headersFor({ sessionKey: 'chat-1' });
+    const other = await headersFor({ sessionKey: 'chat-2' });
+
+    expect(narrator['x-opencode-session']).toMatch(/^[0-9a-f]{32}$/);
+    expect(update['x-opencode-session']).toBe(narrator['x-opencode-session']);
+    expect(desk['x-opencode-session']).toBe(narrator['x-opencode-session']);
+    expect(other['x-opencode-session']).not.toBe(narrator['x-opencode-session']);
+  });
+
+  test('is left out of a call that belongs to no conversation, even with a cache scope', async () => {
+    const headers = await headersFor({ promptCache: { policy: 'conversation', scopeId: 'chat-1::profile', stable: 'Rules.', volatile: '' } });
+    expect(headers['x-opencode-session']).toBeUndefined();
+  });
+});

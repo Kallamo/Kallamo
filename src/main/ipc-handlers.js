@@ -6566,7 +6566,8 @@ ipcMain.handle('test-chat-rag-search', async (event, { chatId, queryText, profil
           maxTokens: 100,
           maxPayloadTokens: db.prepare('SELECT maxContext FROM chats WHERE id = ?').get(chatId)?.maxContext,
           manualMode: false,
-          manualJson: ''
+          manualJson: '',
+          sessionKey: chatId
         });
 
         if (refinedOutput && refinedOutput.trim() && !refinedOutput.startsWith('[Error]') && !refinedOutput.startsWith('[Connection Error]')) {

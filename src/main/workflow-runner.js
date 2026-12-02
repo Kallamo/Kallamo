@@ -1312,6 +1312,7 @@ async function runWorkflow({ chatId, thread: requestedThread, messageContent, ta
                             volatile: volatileSystemSegment,
                             ttl: cacheTtl
                         } : null,
+                        sessionKey: chatId,
                         onUsage: (metadata) => {
                             stepUsage = metadata?.usage ?? null;
                             addCacheUsage(measuredCache, metadata);
@@ -1974,7 +1975,7 @@ async function tagChunkRecords(records, workspaceId, { runId = null, onProgress 
         categories,
         vocabFor: text => buildEntityVocab(workspaceId, text),
         languageInstruction: getSystemLanguageInstruction(),
-        send: payload => sendTaggerRequest({ apiProfileId, model, chatHistory: [], manualMode: false, manualJson: null, maxPayloadTokens: workspacePayloadTokens(workspaceId), ...payload }),
+        send: payload => sendTaggerRequest({ apiProfileId, model, chatHistory: [], manualMode: false, manualJson: null, maxPayloadTokens: workspacePayloadTokens(workspaceId), sessionKey: workspaceId, ...payload }),
         onProgress
     });
 
@@ -2059,7 +2060,7 @@ function segmentTranscript(entries, budgetTokens) {
 }
 
 // Oversized archives are summarized per segment, then the cards are merged.
-async function summarizeArchiveSegment(transcript, { maxPayloadTokens = null } = {}) {
+async function summarizeArchiveSegment(transcript, { maxPayloadTokens = null, workspaceId = null } = {}) {
     const summarizer = getRoleExecutor(ROLE_IDS.SUMMARIZER);
     if (!summarizer.executor) return { title: 'Chat Archive', summary: '', skipped: true, error: summarizer.error };
 
@@ -2098,7 +2099,8 @@ async function summarizeArchiveSegment(transcript, { maxPayloadTokens = null } =
         maxTokens: ARCHIVE_RECAP_TOKENS,
         payloadLimit,
         manualMode: false,
-        manualJson: null
+        manualJson: null,
+        sessionKey: workspaceId
     });
 
     const read = (response) => {
@@ -3085,7 +3087,8 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
             label: 'Narrative State triage',
             telemetry: narrativeTelemetry,
             maxPayloadTokens: narrativePayloadTokens,
-            languageInstruction: narrativeLanguageInstruction
+            languageInstruction: narrativeLanguageInstruction,
+            sessionKey: workspaceId
         });
         repairOutputTokens += estimateTokens(triageResponse);
         triage = safeParseObject(entityLabels.decode(triageResponse));
@@ -3373,7 +3376,8 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
             label: 'Narrative State scene',
             telemetry: narrativeTelemetry,
             maxPayloadTokens: narrativePayloadTokens,
-            languageInstruction: narrativeLanguageInstruction
+            languageInstruction: narrativeLanguageInstruction,
+            sessionKey: workspaceId
         });
         repairOutputTokens += estimateTokens(response);
         parsed = safeParseObject(entityLabels.decode(response));
@@ -4005,7 +4009,8 @@ async function recordNarrativeStory({ workspaceId, originId, modelCalls = null }
             label: 'Narrative State story',
             telemetry: narrativeTelemetry,
             maxPayloadTokens: narrativePayloadTokens,
-            languageInstruction: narrativeLanguageInstruction
+            languageInstruction: narrativeLanguageInstruction,
+            sessionKey: workspaceId
         });
         repairOutputTokens += estimateTokens(response);
         parsed = safeParseObject(entityLabels.decode(response));
@@ -5450,6 +5455,7 @@ async function requestNarrativeJson(requestParams, schema, label, telemetry) {
     const workspaceId = String(cacheScope || '').split('::')[0];
     const params = {
         ...request,
+        sessionKey: request.sessionKey || workspaceId || null,
         promptCache: cacheScope && isPromptCacheEnabled() ? {
             policy: 'conversation',
             placement: 'system',
@@ -5511,9 +5517,10 @@ async function requestNarrativeJson(requestParams, schema, label, telemetry) {
     }
 }
 
-function repairNarrativeJson({ executor, invalidResponse, schema, label, telemetry, languageInstruction = '', maxPayloadTokens = null }) {
+function repairNarrativeJson({ executor, invalidResponse, schema, label, telemetry, languageInstruction = '', maxPayloadTokens = null, sessionKey = null }) {
     return sendNarrativeJson({
         maxPayloadTokens,
+        sessionKey,
         apiProfileId: executor.apiProfileId,
         model: executor.model,
         systemPrompt: languageInstruction
@@ -6493,7 +6500,7 @@ async function discoverImportSources(workspaceId, sources, { onProgress = null, 
             categories,
             vocabFor: text => buildEntityVocab(workspaceId, text),
             languageInstruction: getSystemLanguageInstruction(),
-            send: payload => sendTaggerRequest({ apiProfileId, model, chatHistory: [], manualMode: false, manualJson: null, maxPayloadTokens: workspacePayloadTokens(workspaceId), ...payload }),
+            send: payload => sendTaggerRequest({ apiProfileId, model, chatHistory: [], manualMode: false, manualJson: null, maxPayloadTokens: workspacePayloadTokens(workspaceId), sessionKey: workspaceId, ...payload }),
             onProgress,
             shouldCancel
         });
@@ -6871,6 +6878,7 @@ async function fillEntityFieldGaps({ workspaceId, entityIds, candidatesByEntity,
                 jsonSchema: buildFieldGapSchema(),
                 includeResponseMetadata: true,
                 promptCache: { policy: 'conversation', scopeId: `entity-update-fields:${workspaceId}`, ttl: '5m', stable: systemText, volatile: '' },
+                sessionKey: workspaceId,
             });
         } catch (error) {
             console.warn(`[Field gaps] ${ent.canonicalName} failed:`, cleanErrorMessage(error));
@@ -7175,6 +7183,7 @@ async function cleanLoreToBackground(workspaceId, { entityIds = null, progressCa
                 jsonSchema: buildLoreCleanupSchema(),
                 includeResponseMetadata: true,
                 promptCache: { policy: 'conversation', scopeId: `entity-update-lore:${workspaceId}`, ttl: '5m', stable: systemText, volatile: '' },
+                sessionKey: workspaceId,
             });
             inputTokens += result.inputTokens || estimateTokens(`${systemPrompt}\n${prompt}`);
             outputTokens += result.outputTokens || estimateTokens(result.content);
@@ -7721,6 +7730,7 @@ async function enrichEntities(workspaceId, progressCallback = null, { entityIds 
                 const params = {
                     maxPayloadTokens: workspacePayloadTokens(workspaceId),
                     keepSpoilerMarkers: true,
+                    sessionKey: workspaceId,
                     ...requestParams,
                     systemPrompt: systemText,
                     newPrompt: entityLabels.encode(requestParams.newPrompt),
@@ -8393,7 +8403,7 @@ async function finalizeSummaryBlock({ chatId, blockId, onProgress = null }) {
     } else if (recapStatus !== SUMMARY_PART.READY && rawText) {
         report('summarizing');
         try {
-            const result = await summarizeArchiveSegment(transcript, { maxPayloadTokens: workspacePayloadLimit(chatId) });
+            const result = await summarizeArchiveSegment(transcript, { maxPayloadTokens: workspacePayloadLimit(chatId), workspaceId: chatId });
             summary = result.summary || summary;
             // A title the user typed is never overwritten by the summarizer.
             if (block.autoTitle && result.title) title = result.title;
@@ -9416,6 +9426,7 @@ ${isRoleplay ? `${inContextLine}- PERSPECTIVE: lookup_entity returns what the na
             abortSignal: run?.controller?.signal,
             // The last turn reads the transcript back but writes nothing: no later turn would read it.
             promptCache: { policy: 'transcript', scopeId: `${chatId}::retrieval-planner`, ...(currentTurn >= maxTurns ? { final: true } : {}) },
+            sessionKey: chatId,
             onUsage: metadata => addCacheUsage(agenticCache, metadata)
         };
         if (protocol === 'native') {

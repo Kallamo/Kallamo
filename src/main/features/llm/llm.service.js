@@ -522,7 +522,7 @@ function markLastHistoryMessage(messages, control = CACHE_CONTROL) {
     return [...messages.slice(0, -1), { ...last, content }];
 }
 
-async function buildRequest({ apiProfileId, model, systemPrompt = '', chatHistory = [], newPrompt = '', temperature, maxTokens, maxPayloadTokens, payloadLimit = null, payloadBreakdown = null, learnTokenCount = false, manualMode, manualJson, attachedImages, stream = false, jsonMode = false, jsonSchema = null, conversation = null, tools = null, promptCache = null, keepSpoilerMarkers = false, onRequest = null }, dependencies = {}) {
+async function buildRequest({ apiProfileId, model, systemPrompt = '', chatHistory = [], newPrompt = '', temperature, maxTokens, maxPayloadTokens, payloadLimit = null, payloadBreakdown = null, learnTokenCount = false, manualMode, manualJson, attachedImages, stream = false, jsonMode = false, jsonSchema = null, conversation = null, tools = null, promptCache = null, sessionKey = null, keepSpoilerMarkers = false, onRequest = null }, dependencies = {}) {
     const db = dependencies.database || getDatabase();
     useTokenCalibrationStore(db);
     const resolvePromptVariables = createPromptVariableResolver(db);
@@ -651,7 +651,7 @@ async function buildRequest({ apiProfileId, model, systemPrompt = '', chatHistor
         case 'openrouter':
         case 'local': {
             endpoint = resolveOpenAiCompatibleEndpoint(baseUrl, provider, 'chat');
-            requestHeaders = buildOpenAiCompatibleHeaders(apiKey, customConfig.extraHeaders, promptCache?.scopeId);
+            requestHeaders = buildOpenAiCompatibleHeaders(apiKey, customConfig.extraHeaders, sessionKey);
             if (provider === 'openrouter') {
                 requestHeaders["HTTP-Referer"] = "https://github.com/Kallamo/Kallamo";
                 requestHeaders["X-Title"] = "Kallamo";

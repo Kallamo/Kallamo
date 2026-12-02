@@ -400,7 +400,8 @@ async function runWritingDeskInvocation({
         manualMode: profile.manualMode === 1,
         manualJson: profile.manualJson,
         abortSignal,
-        includeResponseMetadata: true
+        includeResponseMetadata: true,
+        sessionKey: workspaceId
     });
     // Reasoning a model returns alongside the reply never reaches the manuscript or a
     // note, and cannot carry a stray fence token into the parse.
