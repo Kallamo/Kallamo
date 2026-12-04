@@ -12,24 +12,24 @@ describe('What a new sheet is filled with at once', () => {
       { type: 'Characters', data: {} },
       {
         allowedNative: ['status', 'gender', 'age', 'appearance', 'personality'],
-        customDefinitions: [field('f1', 'insightful'), field('f2', 'voice'), field('f3', 'title')],
+        customDefinitions: [field('f1', 'literate'), field('f2', 'voice'), field('f3', 'title')],
         layout: { fieldSections: { f1: 'identity', f2: 'personality' } }
       }
     );
     expect(fields.native).toEqual(['status', 'gender', 'age']);
-    expect(fields.custom.map(item => item.key)).toEqual(['insightful', 'title']);
+    expect(fields.custom.map(item => item.key)).toEqual(['literate', 'title']);
   });
 
   test('what the sheet already holds is not asked again; an unknown state and a default value are', () => {
     const fields = firstFillFields(
-      { type: 'Characters', data: { status: 'unknown', gender: 'Female', customFields: { insightful: 'no', rank: 'Captain' } } },
+      { type: 'Characters', data: { status: 'unknown', gender: 'Female', customFields: { literate: 'no', rank: 'Captain' } } },
       {
         allowedNative: ['status', 'gender', 'age'],
-        customDefinitions: [field('f1', 'insightful', { hasDefault: true, defaultValue: 'no' }), field('f2', 'rank')]
+        customDefinitions: [field('f1', 'literate', { hasDefault: true, defaultValue: 'no' }), field('f2', 'rank')]
       }
     );
     expect(fields.native).toEqual(['status', 'age']);
-    expect(fields.custom.map(item => item.key)).toEqual(['insightful']);
+    expect(fields.custom.map(item => item.key)).toEqual(['literate']);
   });
 
   test('an item gets its details but never its description, and a field the AI may not write stays out', () => {

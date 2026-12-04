@@ -432,14 +432,14 @@ describe('Kallamo roleplay system', () => {
   });
 
   test('a slow drain is banked until it moves the shown value, once per turn', () => {
-    const battery = roleplay.saveDefinition('workspace-one', {
-      name: 'Battery', key: 'battery', color: '#16a34a', minimum: 0, maximum: 100,
+    const oxygen = roleplay.saveDefinition('workspace-one', {
+      name: 'Oxygen', key: 'oxygen', color: '#16a34a', minimum: 0, maximum: 100,
       appliesTo: ['Characters'], updatePolicy: 'automatic', timeRate: 4, timeDirection: 'drains', timePeriod: 'day'
     });
-    roleplay.setTargetValue('workspace-one', battery.id, 'entity', 'elias', { current: 31 });
+    roleplay.setTargetValue('workspace-one', oxygen.id, 'entity', 'elias', { current: 31 });
     const remainder = () => (db.prepare(`
       SELECT time_remainder AS value FROM roleplay_resource_values WHERE definition_id = ? AND target_id = 'elias'
-    `).get(battery.id) as { value: number }).value;
+    `).get(oxygen.id) as { value: number }).value;
 
     // 55 minutes of a 4-a-day drain is about 0.15: seven turns before a whole point shows.
     const perTurn = Array.from({ length: 7 }, (_, index) => roleplay.applyElapsedTime('workspace-one', `turn-${index}`, 55, ['elias']));
@@ -455,11 +455,11 @@ describe('Kallamo roleplay system', () => {
   test('a resource with one decimal follows a day of the calendar\'s own length', () => {
     db.prepare('INSERT INTO worldbuild_calendars (workspace_id, definition_json, updated_at) VALUES (?, ?, ?)')
       .run('workspace-one', JSON.stringify({ hoursPerDay: 20 }), 1);
-    const battery = roleplay.saveDefinition('workspace-one', {
-      name: 'Battery', key: 'battery', color: '#16a34a', minimum: 0, maximum: 100, decimals: 1,
+    const oxygen = roleplay.saveDefinition('workspace-one', {
+      name: 'Oxygen', key: 'oxygen', color: '#16a34a', minimum: 0, maximum: 100, decimals: 1,
       appliesTo: ['Characters'], updatePolicy: 'automatic', timeRate: 4, timeDirection: 'drains', timePeriod: 'day'
     });
-    roleplay.setTargetValue('workspace-one', battery.id, 'entity', 'elias', { current: 10 });
+    roleplay.setTargetValue('workspace-one', oxygen.id, 'entity', 'elias', { current: 10 });
 
     expect(roleplay.applyElapsedTime('workspace-one', 'turn-1', 60, ['elias'])).toEqual([
       expect.objectContaining({ previousValue: 10, nextValue: 9.8, delta: -0.2 })
@@ -510,18 +510,18 @@ describe('Kallamo roleplay system', () => {
   });
 
   test('the decimals migration rounds values that earlier betas stored with float noise', () => {
-    const battery = roleplay.saveDefinition('workspace-one', {
-      name: 'Battery', key: 'battery', color: '#16a34a', minimum: 0, maximum: 100,
+    const oxygen = roleplay.saveDefinition('workspace-one', {
+      name: 'Oxygen', key: 'oxygen', color: '#16a34a', minimum: 0, maximum: 100,
       appliesTo: ['Characters'], updatePolicy: 'automatic'
     });
     db.prepare(`
       INSERT INTO roleplay_resource_values (workspace_id, definition_id, target_type, target_id, current_value, adjustment, version, updated_at)
       VALUES ('workspace-one', ?, 'entity', 'elias', 31.129999999999992, 0, 1, 1)
-    `).run(battery.id);
+    `).run(oxygen.id);
     db.prepare(`
       INSERT INTO roleplay_resource_changes (workspace_id, change_id, definition_id, entity_id, previous_value, next_value, delta, status, source, created_at)
       VALUES ('workspace-one', 'old', ?, 'elias', 31.27999999999999, 31.129999999999992, -0.15000000000000002, 'applied', 'time', 1)
-    `).run(battery.id);
+    `).run(oxygen.id);
     db.prepare("DELETE FROM schema_migrations WHERE id = 'roleplay_resource_decimals_v1'").run();
     runDatabaseMigrations(db);
 

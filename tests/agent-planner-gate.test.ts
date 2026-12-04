@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 const require = createRequire(import.meta.url);
 const { shouldRunPlanner, turnAddedNothing, entityMentionIds } = require('../src/main/features/knowledge/agent-planner.js');
 
-const dialogue = '— Historiador. Essa é nova? Normalmente é mercador, mercenário ou alguém que não diz o que faz por aqui.';
+const dialogue = "— A historian. That's a new one? Usually it's a merchant, a sellsword or someone who won't say what brings them here.";
 
 describe('the planner gate', () => {
   test('outside a roleplay, a question or a long message is researched', () => {
@@ -19,8 +19,8 @@ describe('the planner gate', () => {
   });
 
   test('in a roleplay, naming something outside the scene or someone nearby is researched, and the reason says what', () => {
-    const outside = shouldRunPlanner(dialogue, { entityMentions: 1, scene: { outside: ['Festival da Colheita'], bystanders: [] } });
-    expect(outside.reason).toBe('names outside the scene: Festival da Colheita');
+    const outside = shouldRunPlanner(dialogue, { entityMentions: 1, scene: { outside: ['Harvest Festival'], bystanders: [] } });
+    expect(outside.reason).toBe('names outside the scene: Harvest Festival');
     const nearby = shouldRunPlanner(dialogue, { entityMentions: 1, scene: { outside: [], bystanders: ['Dorran'] } });
     expect(nearby.reason).toContain('nearby');
     expect(nearby.reason).toContain('Dorran');
@@ -33,7 +33,7 @@ describe('the planner gate', () => {
 
 describe('names the gate recognizes', () => {
   const entities = [
-    { id: 'festival', type: 'Events', canonicalName: 'Festival da Colheita', aliases: ['Festival'] },
+    { id: 'festival', type: 'Events', canonicalName: 'Harvest Festival', aliases: ['Festival'] },
     { id: 'order', type: 'Factions', canonicalName: 'Order', aliases: [] }
   ];
 

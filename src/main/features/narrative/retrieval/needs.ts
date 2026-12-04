@@ -46,7 +46,7 @@ export interface SkillRef { id: string; name: string; description: string; paren
 
 export interface NameMatch { entityId: string; type: string }
 
-// Events and rules are spoken of as common nouns ("the festival", "insight").
+// Events and rules are spoken of as common nouns ("the festival", "magic").
 const CASE_FREE_TYPES = new Set(['Events', 'System']);
 const MAX_NEEDS = 8;
 // A part of a name shorter than this is too likely an ordinary word to stand for the name.
@@ -138,7 +138,7 @@ export class NameIndex {
 
   /**
    * Rules named in the planner's own words: a rule is a common noun, written in the singular or
-   * the plural ("rarity" for "Rarities", "raridade" for "Raridades").
+   * the plural ("spell" for "Spells", "sortilège" for "Sortilèges").
    */
   rulesIn(text: string): string[] {
     const words = loose(text);
@@ -153,7 +153,7 @@ function fold(value: string): string {
   return String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
-// Folded, each word cut to a stem both its singular and plural share ("raridade(s)", "habilidad(es)",
+// Folded, each word cut to a stem both its singular and plural share ("sortilège(s)", "habilidad(es)",
 // "Fähigkeit(en)", "rarity/rarities"): enough for the names of rules and skills.
 function loose(value: string): string {
   return fold(value).split(' ').map(word => {

@@ -150,8 +150,8 @@ describe('Roleplay mechanics: rest, conditions and scene growth', () => {
   });
 
   test('a turn that names a resource or condition is read for it, only when the triage found it consequential', () => {
-    const terms = [{ name: 'Mana', domain: 'resource' }, { name: 'Eco Arcano', domain: 'condition' }];
-    const named = mentionedMechanics({ userMessage: 'Fechava os olhos, concentrado na mana.', narrativeResponse: 'O eco arcano volta a queimar.', terms });
+    const terms = [{ name: 'Mana', domain: 'resource' }, { name: 'Arcane Echo', domain: 'condition' }];
+    const named = mentionedMechanics({ userMessage: 'I close my eyes and focus on the mana.', narrativeResponse: 'The arcane echo burns again.', terms });
     expect(named).toEqual(['resource', 'condition']);
     const signals = { strongDomains: [], candidateDomains: [], signals: [] };
     const read = resolveNarrativeRouting({ triage: { consequential: true, types: ['knowledge'] }, signals, namedMechanics: named });

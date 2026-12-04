@@ -68,7 +68,7 @@ function folded(value: string): string[] {
 }
 
 /**
- * At least half of the query's words (two, or the only one), in any form ("peça", "peças"): the
+ * At least half of the query's words (two, or the only one), in any form ("lantern", "lanterns"): the
  * archive's own floor lets nearly every passage through, so the last resort must match by words.
  */
 function carriesQuery(text: string, query: string): boolean {

@@ -41,7 +41,7 @@ describe('Need-driven context assembly', () => {
     add('tess', 'Characters', 'Tess', { appearance: 'Short and quick. Ink on her fingers.', personality: 'Curious. Talks too much.' });
     add('golem', 'Creatures', 'Iron Warden', { appearance: 'A siege construct of black iron. Two meters tall.', abilities: 'Cold shock from its core. Climbs walls.' });
     add('mara', 'Characters', 'Mara', { appearance: 'A courier with a red scarf. Never sits.', personality: 'Blunt. Loyal.' });
-    add('sight', 'System', 'Insight', { content: 'Insight lets a holder read an object\'s structure and rarity.' }, ['insight']);
+    add('lore', 'System', 'Weather Lore', { content: 'Weather Lore lets a holder read the sky a day ahead.' }, ['weather lore']);
     add('guild', 'Factions', 'Harbor Guild', { description: 'Merchants who run the docks.' });
   });
 
@@ -54,14 +54,14 @@ describe('Need-driven context assembly', () => {
 
   test('everyone present gets a sheet, a named absent person a card, a rule its full text', async () => {
     const result = await assembleContext({
-      db, workspaceId: WORKSPACE, mode: 'roleplay', request: 'I use insight on the plate and think of Mara.', lastReply: '',
+      db, workspaceId: WORKSPACE, mode: 'roleplay', request: 'I use weather lore on the clouds and think of Mara.', lastReply: '',
       scene, ceiling: 20000, estimateTokens: estimate, source
     });
     expect(result.context).toContain('Iron Warden (Creatures)\nAppearance: A siege construct');
     expect(result.context).toContain('Abilities: Cold shock from its core. Climbs walls.');
     expect(result.context).toContain('Mara (Characters)');
     expect(result.context).not.toContain('Never sits.\nPersonality: Blunt. Loyal.\nStatus');
-    expect(result.context).toContain('Insight lets a holder read');
+    expect(result.context).toContain('Weather Lore lets a holder read');
     expect(result.context).not.toContain('Show Birthday');
     expect(result.context).not.toContain('"eraId"');
     expect(result.report.needs.map(need => need.kind).sort()).toEqual(['entity', 'open', 'rule']);
@@ -154,7 +154,7 @@ describe('Need-driven context assembly', () => {
     const memory = skills.saveSkill(WORKSPACE, { name: 'Memory Forging', description: 'Binding an echo into a receptive metal.', parentId: smithing.id });
     skills.setEntitySkill(WORKSPACE, 'elias', memory.id, 0);
     const result = await assembleContext({
-      db, workspaceId: WORKSPACE, mode: 'roleplay', request: 'Can we give the copy a history?', lastReply: '',
+      db, workspaceId: WORKSPACE, mode: 'roleplay', request: 'Can we keep the bread fresh for the road?', lastReply: '',
       scene, ceiling: 20000, estimateTokens: estimate, source,
       brief: { needs: [{ kind: 'rule', label: 'how a piece gains a history', entities: ['Memory Forging'] }] }
     });
@@ -165,18 +165,18 @@ describe('Need-driven context assembly', () => {
 
   test('the chat archive answers an open question only with passages about it', async () => {
     const result = await assembleContext({
-      db, workspaceId: WORKSPACE, mode: 'roleplay', request: 'Can we give the copy a history?', lastReply: '',
+      db, workspaceId: WORKSPACE, mode: 'roleplay', request: 'Can we keep the bread fresh for the road?', lastReply: '',
       scene, ceiling: 20000, estimateTokens: estimate, source,
-      brief: { needs: [{ kind: 'open', label: 'aging a forged piece', query: 'processos que imbuem história em peças sem danificá-las' }] },
+      brief: { needs: [{ kind: 'open', label: 'keeping bread on a journey', query: 'ways to keep bread fresh on a long road' }] },
       searchArchive: async () => [
-        { id: 'a1', source: 'Chat Archive', text: 'Ela conhece a história do Galeria 07. Claro que conhece.' },
-        { id: 'a2', source: 'Chat Archive', text: 'Bancadas de reparo, peças de armadura e panos de polimento.' },
-        { id: 'a3', source: 'Chat Archive', text: 'Tomas contou que o processo de têmpera lenta dá história a uma peça sem danificar o núcleo.' }
+        { id: 'a1', source: 'Chat Archive', text: 'She knows the story of Hall 7. Of course she does.' },
+        { id: 'a2', source: 'Chat Archive', text: 'Repair benches, armour pieces and polishing cloths.' },
+        { id: 'a3', source: 'Chat Archive', text: 'Tomas said bread wrapped in waxed cloth keeps fresh on the road for a week.' }
       ]
     });
-    expect(result.context).toContain('processo de têmpera lenta');
-    expect(result.context).not.toContain('Galeria 07');
-    expect(result.context).not.toContain('panos de polimento');
+    expect(result.context).toContain('waxed cloth keeps fresh');
+    expect(result.context).not.toContain('Hall 7');
+    expect(result.context).not.toContain('polishing cloths');
   });
 
   test('without a planner the turn is searched by its own words, and outside Roleplay the documents too', async () => {
@@ -232,15 +232,15 @@ describe('Reading the planner\'s brief', () => {
   });
 
   test('a rule named only in the label is found by its name, asked once, and a rule found nowhere is a question', () => {
-    const rules = [...entities, { id: 'r', type: 'System', canonicalName: 'Rarities', aliases: ['rarity'], lore: null, data: null, status: 'confirmed' }];
-    const ctx = { ...context('The rarity does not match.'), names: new NameIndex(rules) };
+    const rules = [...entities, { id: 'r', type: 'System', canonicalName: 'Spells', aliases: ['spell'], lore: null, data: null, status: 'confirmed' }];
+    const ctx = { ...context('The spell does not hold.'), names: new NameIndex(rules) };
     const brief = parseBrief({ needs: [
-      { kind: 'rule', label: 'how rarity works on artifacts', use: 'acts' },
-      { kind: 'rule', label: 'whether history changes rarity', use: 'acts' },
-      { kind: 'rule', label: 'aging techniques of the workshop' }
+      { kind: 'rule', label: 'how a spell works on wards', use: 'acts' },
+      { kind: 'rule', label: 'whether rain weakens a spell', use: 'acts' },
+      { kind: 'rule', label: 'herbs the healer keeps' }
     ] }, ctx);
     expect(brief.map(need => [need.kind, need.entityIds])).toEqual([['rule', ['r']], ['open', []]]);
-    expect(brief[1].query).toBe('aging techniques of the workshop');
+    expect(brief[1].query).toBe('herbs the healer keeps');
     const merged = mergeNeeds(namedNeeds(ctx), brief);
     expect(merged.filter(need => need.entityIds.includes('r'))).toEqual([expect.objectContaining({ kind: 'rule', use: 'acts', source: 'brief' })]);
   });
@@ -264,18 +264,18 @@ describe('Reading the planner\'s brief', () => {
   test('a name is found by a distinctive part of it, in the brief or written as a proper noun', () => {
     const rows = [
       ...entities,
-      { id: 'ore', type: 'Items', canonicalName: 'Minério de Brasaferrina', aliases: [], lore: null, data: null, status: 'confirmed' },
-      { id: 'fangs', type: 'Items', canonicalName: 'Lâminas Gêmeas do Farol', aliases: [], lore: null, data: null, status: 'confirmed' },
-      { id: 'forge-event', type: 'Events', canonicalName: 'A Forja das Lâminas Gêmeas', aliases: [], lore: null, data: null, status: 'confirmed' }
+      { id: 'ore', type: 'Items', canonicalName: 'Emberstone Ore', aliases: [], lore: null, data: null, status: 'confirmed' },
+      { id: 'fangs', type: 'Items', canonicalName: 'Twin Blades of the Beacon', aliases: [], lore: null, data: null, status: 'confirmed' },
+      { id: 'forge-event', type: 'Events', canonicalName: 'The Forging of the Twin Blades', aliases: [], lore: null, data: null, status: 'confirmed' }
     ];
     const index = new NameIndex(rows);
-    expect(index.resolve('Brasaferrina').map(entity => entity.id)).toEqual(['ore']);
-    expect(index.resolve('Lâminas Gêmeas do Farol').map(entity => entity.id)).toEqual(['fangs']);
-    // "Lâminas Gêmeas" is part of two names, so it names neither.
-    expect(index.resolve('Lâminas Gêmeas')).toEqual([]);
-    expect(index.partialMentions('Usamos Brasaferrina na forja.').map(match => match.entityId)).toEqual(['ore']);
-    expect(index.partialMentions('usamos brasaferrina na forja').map(match => match.entityId)).toEqual(['ore']);
-    expect(index.partialMentions('o farol apagou cedo')).toEqual([]);
+    expect(index.resolve('Emberstone').map(entity => entity.id)).toEqual(['ore']);
+    expect(index.resolve('Twin Blades of the Beacon').map(entity => entity.id)).toEqual(['fangs']);
+    // "Twin Blades" is part of two names, so it names neither.
+    expect(index.resolve('Twin Blades')).toEqual([]);
+    expect(index.partialMentions('We used Emberstone at the forge.').map(match => match.entityId)).toEqual(['ore']);
+    expect(index.partialMentions('we used emberstone at the forge').map(match => match.entityId)).toEqual(['ore']);
+    expect(index.partialMentions('the beacon went dark early')).toEqual([]);
   });
 
   describe('names in other languages', () => {
@@ -311,24 +311,24 @@ describe('Reading the planner\'s brief', () => {
       expect(ruleIds('wie eine Fähigkeit wirkt')).toEqual([['de-rule']]);
       expect(ruleIds('wie die Fähigkeiten wirken')).toEqual([['de-rule']]);
     });
-    test('Portuguese and English: a rule named in the singular or the plural', () => {
-      const rarities = new NameIndex([...entities, { id: 'r', type: 'System', canonicalName: 'Raridades', aliases: ['Rarities'], lore: null, data: null, status: 'confirmed' }]);
-      const ids = (label: string) => parseBrief({ needs: [{ kind: 'rule', label }] }, { ...context(label), names: rarities }).map(need => need.entityIds);
-      expect(ids('qual a raridade da peça')).toEqual([['r']]);
-      expect(ids('how rarity works')).toEqual([['r']]);
+    test('French and English: a rule named in the singular or the plural', () => {
+      const spells = new NameIndex([...entities, { id: 'r', type: 'System', canonicalName: 'Sortilèges', aliases: ['Spells'], lore: null, data: null, status: 'confirmed' }]);
+      const ids = (label: string) => parseBrief({ needs: [{ kind: 'rule', label }] }, { ...context(label), names: spells }).map(need => need.entityIds);
+      expect(ids('comment marche ce sortilège')).toEqual([['r']]);
+      expect(ids('how a spell works')).toEqual([['r']]);
     });
   });
 
   test('the planner sees what the Worldbuild links to the names, and the profile search guidance', () => {
     const view = {
-      nameOf: (id: string) => ({ ilsa: 'Ilsa', fangs: 'Lâminas Gêmeas do Farol', corin: 'Corin' } as Record<string, string>)[id],
-      entity: (id: string) => ({ fangs: { id: 'fangs', type: 'Items', canonicalName: 'Lâminas Gêmeas do Farol' }, corin: { id: 'corin', type: 'Characters', canonicalName: 'Corin' } } as Record<string, unknown>)[id],
+      nameOf: (id: string) => ({ ilsa: 'Ilsa', fangs: 'Twin Blades of the Beacon', corin: 'Corin' } as Record<string, string>)[id],
+      entity: (id: string) => ({ fangs: { id: 'fangs', type: 'Items', canonicalName: 'Twin Blades of the Beacon' }, corin: { id: 'corin', type: 'Characters', canonicalName: 'Corin' } } as Record<string, unknown>)[id],
       links: (id: string) => id === 'ilsa' ? [{ relType: 'owned_by', label: null, otherId: 'fangs', direction: 'to' }, { relType: 'friend_of', label: null, otherId: 'corin', direction: 'from' }] : []
     } as never;
     const linked = linkedNames(view, { mentionedIds: ['ilsa'], sceneIds: ['corin'] });
-    expect(linked).toEqual(['Lâminas Gêmeas do Farol (Items, owned by Ilsa)']);
-    const prompt = briefPrompt({ mode: 'roleplay', request: 'As adagas da Ilsa', lastReply: '', coreNames: ['Corin'], mentioned: ['Ilsa'], documents: [], linked, guidance: 'Look for items by their owner.' });
-    expect(prompt.prompt).toContain('Linked to the names above: Lâminas Gêmeas do Farol (Items, owned by Ilsa)');
+    expect(linked).toEqual(['Twin Blades of the Beacon (Items, owned by Ilsa)']);
+    const prompt = briefPrompt({ mode: 'roleplay', request: "Ilsa's daggers", lastReply: '', coreNames: ['Corin'], mentioned: ['Ilsa'], documents: [], linked, guidance: 'Look for items by their owner.' });
+    expect(prompt.prompt).toContain('Linked to the names above: Twin Blades of the Beacon (Items, owned by Ilsa)');
     expect(prompt.systemPrompt).toContain('Look for items by their owner.');
   });
 

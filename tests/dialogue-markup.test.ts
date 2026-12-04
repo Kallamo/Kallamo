@@ -17,22 +17,22 @@ describe('colored dialogue markup', () => {
   });
 
   test('a line that opens with a dash is speech until the line ends', () => {
-    expect(markDialogue('— Fecha a porta.')).toBe(`— ${span('dash', 'Fecha a porta.')}`);
+    expect(markDialogue('— Close the door.')).toBe(`— ${span('dash', 'Close the door.')}`);
   });
 
   test('spaced dashes switch between speech and narration', () => {
-    expect(markDialogue('— Fecha — disse ele. — Agora.'))
-      .toBe(`— ${span('dash', 'Fecha')} — disse ele. — ${span('dash', 'Agora.')}`);
+    expect(markDialogue('— Close it — he said. — Now.'))
+      .toBe(`— ${span('dash', 'Close it')} — he said. — ${span('dash', 'Now.')}`);
   });
 
   test('a mid-line dash needs a closing dash', () => {
-    expect(markDialogue('ele hesitou — e saiu')).toBe('ele hesitou — e saiu');
-    expect(markDialogue('Ela falou — vem cá — e sorriu.')).toBe(`Ela falou —${span('dash', ' vem cá ')}— e sorriu.`);
+    expect(markDialogue('he hesitated — and left')).toBe('he hesitated — and left');
+    expect(markDialogue('She said — come here — and smiled.')).toBe(`She said —${span('dash', ' come here ')}— and smiled.`);
   });
 
   test('quotes inside dash speech are marked inside it, never across it', () => {
-    expect(markDialogue('— Ele disse “não” ontem.'))
-      .toBe(`— ${span('dash', `Ele disse ${span('quotes', '“não”')} ontem.`)}`);
+    expect(markDialogue('— He said “no” yesterday.'))
+      .toBe(`— ${span('dash', `He said ${span('quotes', '“no”')} yesterday.`)}`);
   });
 
   test('the parser leaves code, links and images alone', () => {

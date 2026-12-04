@@ -91,11 +91,11 @@ describe('What each story event is, and the text of its Facts', () => {
 
   test('an occurrence object reads as its title and summary', () => {
     const text = factTextOf(
-      { subject: WORKSPACE, predicate: 'recorded-occurrence', polarity: true, object: { kind: 'value', value: { title: 'The Iron Tournament', summary: 'Elias won the final.' } } },
+      { subject: WORKSPACE, predicate: 'recorded-occurrence', polarity: true, object: { kind: 'value', value: { title: 'The Harvest Regatta', summary: 'Elias won the last race.' } } },
       () => undefined,
       WORKSPACE
     );
-    expect(text).toBe('The Iron Tournament: Elias won the final.');
+    expect(text).toBe('The Harvest Regatta: Elias won the last race.');
   });
 
   test('earlier Facts get text through a copy that supersedes them, and a removed turn still takes it back', () => {

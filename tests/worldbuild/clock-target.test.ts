@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 const { DEFAULT_CALENDAR, extractClockTarget } = require('../../src/main/features/worldbuild/calendar-service.js');
 
-const clock = (hour: number, minute = 0) => ({ eraId: 'ce', year: 997, month: 5, day: 15, hour, minute });
+const clock = (hour: number, minute = 0) => ({ eraId: 'ce', year: 412, month: 5, day: 15, hour, minute });
 const time = (text: string, futureOnly = false, start = clock(0)) => {
   const target = extractClockTarget(text, start, DEFAULT_CALENDAR, futureOnly);
   return target ? `${target.hour}:${String(target.minute).padStart(2, '0')}` : null;
@@ -57,7 +57,7 @@ describe('noon needs a marker', () => {
 
 describe('the turn time advance', () => {
   const { resolveTurnTimeAdvance } = require('../../src/main/features/worldbuild/calendar-service.js');
-  const at = (hour: number, minute: number) => ({ eraId: 'ce', year: 997, month: 5, day: 15, hour, minute });
+  const at = (hour: number, minute: number) => ({ eraId: 'ce', year: 412, month: 5, day: 15, hour, minute });
   const model = (target: any, extra: Record<string, unknown> = {}) => ({
     actionType: 'dialogue', basis: target ? 'explicit' : 'matrix',
     duration: { years: 0, months: 0, days: 0, hours: 0, minutes: target ? 0 : 5 }, targetPosition: target, confidence: 0.5, evidence: '', ...extra

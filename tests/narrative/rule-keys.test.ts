@@ -14,7 +14,7 @@ const WS = 'workspace-one';
 
 describe('rule keys', () => {
   test('a key is the name without accents, case or punctuation', () => {
-    expect(['Stamina (STA)', 'Naïve Strength', 'Insight:'].map(slugKey)).toEqual(['stamina-sta', 'naive-strength', 'insight']);
+    expect(['Stamina (STA)', 'Naïve Strength', 'Willpower:'].map(slugKey)).toEqual(['stamina-sta', 'naive-strength', 'willpower']);
   });
 
   test('a rename takes the new name, and only a real rename does', () => {

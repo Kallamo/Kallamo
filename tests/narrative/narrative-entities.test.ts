@@ -210,7 +210,7 @@ describe('Narrative entity identity', () => {
 
   describe('the creation policy', () => {
     const item = (overrides: Record<string, unknown>) => entityProposal({
-      referenceId: 'new:replica', name: 'Replica 04-P', type: 'Items', itemNature: 'unique', ...overrides
+      referenceId: 'new:lantern', name: 'Storm Lantern', type: 'Items', itemNature: 'unique', ...overrides
     } as never);
 
     test('creates a named item on its own and leaves an ordinary one out', () => {

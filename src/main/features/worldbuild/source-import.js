@@ -164,7 +164,7 @@ const wordsOf = value => foldText(value).split(/[^\p{L}\p{N}']+/u).filter(Boolea
 // Where an entry names itself: "X, also known as A or B", "whose true name is C".
 const NAMING_PHRASE = /\b(?:also known as|known as|also called|called|aka|a\.k\.a\.|codename|code name|true name is|real name is|formerly|nicknamed|alias(?:es)?)\b([^.\n]{0,160})/giu;
 
-// An entry without a title is named by the key its text opens with, as "Mira is the innkeeper…".
+// An entry without a title is named by the key its text opens with, as "Bram is the innkeeper…".
 function entryName(entry, keys, content) {
   const title = String(entry.comment || entry.name || '').trim();
   if (title) return title;

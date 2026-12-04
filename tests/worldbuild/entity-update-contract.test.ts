@@ -90,7 +90,7 @@ describe('empty field coverage', () => {
 describe('numeric field proposals', () => {
   test('rejects a bare increment presented as the field value', () => {
     expect(isUnsupportedNumericDelta('+1', 'DEX +1 for precise mana cleavage.')).toBe(true);
-    expect(isUnsupportedNumericDelta(2, 'Dignity: +2 after the ceremony.')).toBe(true);
+    expect(isUnsupportedNumericDelta(2, 'Resolve: +2 after the ceremony.')).toBe(true);
   });
 
   test('accepts an explicit resulting value even when the evidence also states its delta', () => {

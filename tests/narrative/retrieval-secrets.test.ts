@@ -35,9 +35,9 @@ describe('Secrets at risk in a scene', () => {
   test('what is about someone is not kept from them', () => {
     const items = secretsAtRisk({
       view, present, focusIds,
-      reads: reads({ tomas: [secret('h1', 'tomas', 'corin', 'Corin bet his Insight on a pact.', 'entry-1')] }, { 'entry-1': ['tomas'] })
+      reads: reads({ tomas: [secret('h1', 'tomas', 'corin', 'Corin bet his ship on a pact.', 'entry-1')] }, { 'entry-1': ['tomas'] })
     });
-    expect(items.map(item => item.text)).toEqual(['Tomas keeps from Mara: Corin bet his Insight on a pact.']);
+    expect(items.map(item => item.text)).toEqual(['Tomas keeps from Mara: Corin bet his ship on a pact.']);
   });
 
   test('one statement kept by two people from the same person is one line', () => {

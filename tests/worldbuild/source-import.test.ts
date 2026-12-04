@@ -113,7 +113,7 @@ describe('parseSource', () => {
     const lorebook = {
       entries: {
         0: { uid: 0, key: ['Eula', 'Spindrift Knight', 'Lawrence Clan'], comment: 'Eula Lawrence', content: 'Eula is the captain of the reconnaissance company.' },
-        1: { uid: 1, key: ['Receptionist', 'Mira', "Adventurers' Guild"], comment: '', content: "Mira is the receptionist for the Adventurers' Guild." },
+        1: { uid: 1, key: ['Receptionist', 'Wren', "Adventurers' Guild"], comment: '', content: "Wren is the receptionist for the Adventurers' Guild." },
         2: { uid: 2, key: ['The Captain', 'Thrain', 'Il Capitano'], comment: '', content: 'Il Capitano, whose true name is Thrain, was the First of the Harbingers.' },
         3: { uid: 3, key: ['A', 'Alice', 'Hexenzirkel'], comment: '', content: 'Alice, also known by her codename "A," is a founding Elder of the Hexenzirkel.' },
       },
@@ -121,7 +121,7 @@ describe('parseSource', () => {
     const parsed = parseSource({ fileName: 'world_info.json', buffer: Buffer.from(JSON.stringify(lorebook)) });
     expect(parsed.units.map((unit: any) => [unit.subject.name, unit.subject.aliases])).toEqual([
       ['Eula Lawrence', ['Eula']],
-      ['Mira', []],
+      ['Wren', []],
       ['Il Capitano', ['Thrain']],
       ['Alice', ['A']],
     ]);
