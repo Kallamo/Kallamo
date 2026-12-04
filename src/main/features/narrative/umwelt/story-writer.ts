@@ -400,7 +400,8 @@ export class StoryWriter {
         const referenceId = fact.referenceId ? String(fact.referenceId) : occurrenceReference(proposition.object);
         return this.addFact(draft, String(fact.id), proposition, fact.status, provenance({
           k: 'fact', referenceId, category: fact.category,
-          relatedEntityIds: ids(fact.relatedEntityIds).filter(id => this.known.has(id)), evidenceIds: ids(fact.evidenceIds)
+          relatedEntityIds: ids(fact.relatedEntityIds).filter(id => this.known.has(id)), evidenceIds: ids(fact.evidenceIds),
+          occurredOn: fact.occurredOn
         }), referenceId);
       }
       case 'set-state': {

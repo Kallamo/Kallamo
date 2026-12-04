@@ -622,7 +622,7 @@ function MemberRow({ link, calendar, kind, isLeader, editing, onOpen, onSetRole,
       {editing && datesOpen && (
         <div className="ml-9 mt-2.5 space-y-3 rounded-control border border-border-subtle bg-surface-canvas/30 p-3">
           {calendar ? (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))]">
               <Edit label="Joined"><WorldDateInput label="Joined" emptyLabel="Set the date they joined" calendar={calendar} value={meta.joined} onChange={joinedDate => onSetMeta(link, { joined: joinedDate })} /></Edit>
               {isFormer && <Edit label="Left"><WorldDateInput label="Left" emptyLabel="Set the date they left" calendar={calendar} value={meta.left} onChange={leftDate => onSetMeta(link, { left: leftDate })} /></Edit>}
               {isLeader && <Edit label="Leading since"><WorldDateInput label="Leading since" emptyLabel="Set the date they took charge" calendar={calendar} value={meta.leaderSince} onChange={since => onSetMeta(link, { leaderSince: since })} /></Edit>}
@@ -2315,7 +2315,7 @@ export default function WorldbuildView({ chat, electronAPI, focusEntityId, onFoc
   const m = selected ? concreteEntityMeta(selected) : null;
   const hasLifeStatus = selected?.type === 'Characters' || isIndividualCreature;
   const reviewSwitcher = charTab === 'review' && hasEntityReview && hasNarrativeReview ? (
-    <SegmentedControl label="Kind of suggestion" value={reviewKind} onChange={setReviewKind}
+    <SegmentedControl label="Kind of suggestion" value={reviewKind} onChange={setReviewKind} collapse="sm"
       options={[
         { value: 'entity', label: 'Sheet updates', icon: ScanEye, count: selectedReviewCounts.entityUpdates },
         { value: 'narrative', label: 'Narrative state', icon: AiGlyph, count: selectedReviewCounts.narrative },
@@ -2887,6 +2887,7 @@ export default function WorldbuildView({ chat, electronAPI, focusEntityId, onFoc
             entities={entities}
             worldName={chat?.title}
             onOpenCalendar={() => { setSurface('calendar'); setSelected(null); setEditingSection(null); }}
+            onOpenEntity={openEntityById}
           />
         ) : surface === 'calendar' ? (
           <WorldbuildCalendar
@@ -2902,6 +2903,8 @@ export default function WorldbuildView({ chat, electronAPI, focusEntityId, onFoc
             entities={entities}
             api={electronAPI}
             showToast={showToast}
+            calendar={worldCalendar}
+            clock={worldClock}
             onCountChanged={setFactCount}
           />
         ) : !selected ? (

@@ -2839,6 +2839,24 @@ ipcMain.handle('get-worldbuild-subject-knowledge', async (event, { workspaceId, 
   }
 });
 
+ipcMain.handle('list-worldbuild-fact-holders', async (event, { workspaceId, factId } = {}) => {
+  try {
+    return { success: true, holders: worldbuildData.listFactHolders(workspaceId, factId) };
+  } catch (e) {
+    console.error('[list-worldbuild-fact-holders] failed:', e);
+    return { success: false, error: e.message };
+  }
+});
+
+ipcMain.handle('get-worldbuild-first-knowledge-day', async (event, { workspaceId, subjectId } = {}) => {
+  try {
+    return { success: true, day: worldbuildData.firstSubjectKnowledgeDay(workspaceId, subjectId) };
+  } catch (e) {
+    console.error('[get-worldbuild-first-knowledge-day] failed:', e);
+    return { success: false, error: e.message };
+  }
+});
+
 ipcMain.handle('trace-worldbuild-subject-record', async (event, { workspaceId, recordId } = {}) => {
   try {
     return { success: true, trace: worldbuildData.traceSubjectRecord(workspaceId, recordId) };

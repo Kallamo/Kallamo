@@ -267,7 +267,7 @@ describe('Narrative State runtime', () => {
     expect(stored('memory')).toHaveLength(1);
   });
 
-  test('dates a turn memory with the story day the turn started on', () => {
+  test('dates a turn memory with the story day the turn started on, and an Update entities memory with the current one', () => {
     db.prepare(`INSERT INTO roleplay_time_state (workspace_id, position_json, version, updated_at) VALUES ('workspace-one', ?, 1, 1)`)
       .run(JSON.stringify({ eraId: 'ce', year: 1001, month: 5, day: 20, hour: 9, minute: 0 }));
     db.prepare(`INSERT INTO roleplay_message_frames (workspace_id, origin_id, start_json, end_json, created_at, updated_at) VALUES ('workspace-one', 'framed-turn', ?, '{}', 1, 1)`)
@@ -284,7 +284,7 @@ describe('Narrative State runtime', () => {
     expect(dates).toEqual([
       { eraId: 'ce', year: 1001, month: 5, day: 19 },
       { eraId: 'ce', year: 1001, month: 5, day: 20 },
-      null
+      { eraId: 'ce', year: 1001, month: 5, day: 20 }
     ]);
   });
 

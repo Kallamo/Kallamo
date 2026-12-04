@@ -48,6 +48,8 @@ export interface WorldbuildKnowledgeEntry {
   category?: string | null;
   /** The story day a memory happened, in the world calendar. Null when nobody set one. */
   occurredOn?: { eraId: string; year: number; month: number; day: number } | null;
+  /** Looking back only: the story day of the turn that wrote a record that has no day of its own. */
+  storyDay?: { eraId: string; year: number; month: number; day: number };
   /** Who passed it on: reported Knowledge, or a Belief someone told them. */
   informantIds?: string[];
   /** Held as not so. */
@@ -146,6 +148,8 @@ export interface WorldbuildFact {
   by?: 'kallamo';
   position: { sequence: number; timestamp?: string };
   appliedAt: string;
+  /** The story day it became true; absent when nobody said. */
+  occurredOn?: { eraId: string; year: number; month: number; day: number };
 }
 
 export interface WorldbuildEventOccurrenceParticipant {
@@ -213,6 +217,16 @@ export interface WorldbuildApi {
   getWorldbuildSubjectKnowledge(workspaceId: string, subjectId: string, asOf?: WorldDateValueLike | null): Promise<{
     success: boolean;
     projection?: WorldbuildKnowledgeProjection;
+    error?: string;
+  }>;
+  listWorldbuildFactHolders(workspaceId: string, factId: string): Promise<{
+    success: boolean;
+    holders?: Array<{ subjectId: string; name: string; kind: 'knowledge' | 'belief' | 'observation'; negated: boolean }>;
+    error?: string;
+  }>;
+  getWorldbuildFirstKnowledgeDay(workspaceId: string, subjectId: string): Promise<{
+    success: boolean;
+    day?: WorldDateValueLike | null;
     error?: string;
   }>;
   traceWorldbuildSubjectRecord(workspaceId: string, recordId: string): Promise<{

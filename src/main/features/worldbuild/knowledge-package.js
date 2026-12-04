@@ -181,6 +181,7 @@ function exportAuthoredFacts({ worldbuildData, workspaceId, entityIds }) {
       title: fact.title,
       statement: fact.statement,
       relatedRefs: (fact.relatedEntityIds || []).filter(id => ids.has(id)),
+      occurredOn: fact.occurredOn || null,
     }));
   return { version: 1, entries };
 }
@@ -197,7 +198,7 @@ function importAuthoredFacts({ worldbuildData, workspaceId, facts, idMap, landed
       worldbuildData.saveWorldFact({
         workspaceId,
         referenceId,
-        entry: { title, statement, relatedEntityIds: (fact.relatedRefs || []).map(ref => idMap.get(ref)).filter(Boolean) },
+        entry: { title, statement, relatedEntityIds: (fact.relatedRefs || []).map(ref => idMap.get(ref)).filter(Boolean), occurredOn: fact.occurredOn || null },
       });
       if (landed && fact.ref) landed.set(fact.ref, referenceId);
       factsAdded++;

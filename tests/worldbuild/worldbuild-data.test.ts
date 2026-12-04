@@ -409,6 +409,43 @@ describe('Worldbuild runtime data adapter', () => {
     expect(projection).not.toHaveProperty('relationships');
   });
 
+  test('lists who knows or believes a Fact, and reads the first day of a holder without failing', () => {
+    db.exec(`CREATE TABLE entities (
+      id TEXT PRIMARY KEY, workspaceId TEXT, type TEXT NOT NULL, canonicalName TEXT NOT NULL,
+      data TEXT, status TEXT NOT NULL DEFAULT 'confirmed', last_modified INTEGER DEFAULT 0
+    );`);
+    const insert = db.prepare('INSERT INTO entities (id, workspaceId, type, canonicalName, data) VALUES (?, ?, ?, ?, ?)');
+    insert.run('tess', 'workspace-one', 'Characters', 'Tess', '{}');
+    insert.run('brann', 'workspace-one', 'Characters', 'Brann', '{}');
+    insert.run('mara', 'workspace-one', 'Characters', 'Mara', '{}');
+    insert.run('northern-gate', 'workspace-one', 'Locations', 'Northern gate', '{}');
+    const [fact] = service.saveWorldFact({
+      workspaceId: 'workspace-one',
+      entry: { title: 'Northern gate', statement: 'The northern gate collapsed.', relatedEntityIds: ['tess'] },
+    });
+    service.saveSubjectEntry({
+      workspaceId: 'workspace-one', subjectId: 'tess', kind: 'knowledge',
+      entry: { aboutId: 'northern-gate', statement: 'The gate fell.', factIds: [fact.id], confidence: 1, acquisition: 'witness', accessibility: 'available' },
+    });
+    service.saveSubjectEntry({
+      workspaceId: 'workspace-one', subjectId: 'brann', kind: 'belief',
+      entry: { aboutId: 'northern-gate', statement: 'Someone brought the gate down.', factIds: [fact.id], confidence: 0.6 },
+    });
+    service.saveSubjectEntry({
+      workspaceId: 'workspace-one', subjectId: 'mara', kind: 'knowledge',
+      entry: { aboutId: 'northern-gate', statement: 'The gate is painted red.', confidence: 1, acquisition: 'witness', accessibility: 'available' },
+    });
+
+    // Mara holds something about the gate, but neither cites the Fact nor states it.
+    expect(service.listFactHolders('workspace-one', fact.id)).toEqual([
+      { subjectId: 'tess', name: 'Tess', kind: 'knowledge', negated: false },
+      { subjectId: 'brann', name: 'Brann', kind: 'belief', negated: false },
+    ]);
+    // Entries written by hand sit on no story day, so there is no first day to offer.
+    expect(service.firstSubjectKnowledgeDay('workspace-one', 'tess')).toBeNull();
+    expect(service.firstSubjectKnowledgeDay('workspace-one', 'nobody')).toBeNull();
+  });
+
   test('adds, revises, and retracts workspace Facts without assigning epistemic ownership', () => {
     const added = service.saveWorldFact({
       workspaceId: 'workspace-one',

@@ -2,7 +2,9 @@ import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRe
 import {
   BookOpenCheck, Brain, Check, ChevronDown, Eye, EyeOff, Lightbulb, Link2, Lock, LockKeyhole,
   Pencil, Plus, Search, Trash2, Users, UserMinus, X, Ear, Info, MoreHorizontal, Package, Route, History,
+  CalendarDays, ArrowDownUp, ChevronLeft, ChevronRight, RotateCcw, Undo2, Infinity as InfinityIcon,
 } from 'lucide-react';
+import EntityTag from './EntityTag';
 import Menu, { MenuItem } from '../../components/ui/Menu';
 import IconButton from '../../components/ui/IconButton';
 import { AiGlyph, KnowledgeGlyph, OccurrencesGlyph } from '../../components/ui/glyphs';
@@ -10,7 +12,9 @@ import Button from '../../components/ui/Button';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import Modal from '../../components/ui/Modal';
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import WorldDateInput, { formatWorldDate, type WorldDateValue } from './WorldDateInput';
+import Checkbox from '../../components/ui/Checkbox';
+import SegmentedControl from '../../components/ui/SegmentedControl';
+import WorldDateInput, { formatWorldDate, stepWorldDay, type WorldDateValue } from './WorldDateInput';
 import { SpoilerCover, SpoilerMenuItem, SpoilerText, SpoilerTextArea } from './Spoilers';
 import { locationSizeOf } from '../../../shared/location-sizes';
 import SEEDED_BY from '../../../shared/seed-provenance.json';
@@ -343,7 +347,7 @@ export default function WorldbuildKnowledgeTab({ workspaceId, entity, entities, 
         {!isPlace && <SurfaceButton id="memories-surface-tab" controls="memories-surface-panel" active={surface === 'memories'} onClick={() => setSurface('memories')} onKeyDown={event => handleSurfaceKeyDown(event, 'memories')} icon={Brain} label="Memories" count={currentProjection?.memories.length ?? 0} />}
       </div>
       <span className="flex-1" />
-      {calendar && !isPlace && <Button variant="ghost" size="sm" icon={History} aria-pressed={lookingBack} onClick={() => setLookingBack(value => !value)}>Look back</Button>}
+      {calendar && !isPlace && <Button variant="ghost" size="sm" icon={History} onClick={() => setLookingBack(true)}>Look back</Button>}
       {surface === 'knowledge' && KNOWS_PEOPLE.has(entity.type) && <Button variant="ghost" size="sm" icon={Users} onClick={() => setAddingPeople(true)}>People they know</Button>}
       {surface === 'knowledge'
         ? <Button variant="ghost" size="sm" icon={Plus} onClick={() => setAddingCard(true)}>Add subject</Button>
@@ -429,7 +433,7 @@ export default function WorldbuildKnowledgeTab({ workspaceId, entity, entities, 
       </div>
       {!isPlace && <Memories key={entity.id} hidden={surface !== 'memories'} loading={loading} workspaceId={workspaceId} owner={entity} projection={currentProjection} api={api} reload={reload} showToast={showToast} calendar={calendar} clock={clock} onOpenEntity={onOpenEntity} composeSignal={composeSignal} />}
 
-      {addingPeople && <AddPeopleModal owner={entity} entities={entities} onClose={() => setAddingPeople(false)} onAdd={addPeople} />}
+      {addingPeople && <AddPeopleModal owner={entity} entities={entities} existing={currentProjection?.cards ?? []} onClose={() => setAddingPeople(false)} onAdd={addPeople} />}
       {addingCard && <AddCardModal owner={entity} entities={entities} existing={currentProjection?.cards ?? []} onClose={() => setAddingCard(false)} onAdd={addCard} />}
       {selectedCard && currentProjection && (
         <KnowledgeCardModal
@@ -1591,6 +1595,26 @@ function Memories({ hidden, loading, workspaceId, owner, projection, api, reload
     setDraft({ summary: entry.summary || '', accessibility: entry.accessibility, occurredOn: entry.occurredOn ?? null });
   };
 
+  // Suppressing, losing or bringing back a memory is one click from its menu; only the state changes.
+  const setAccessibility = async (entry: WorldbuildKnowledgeEntry, accessibility: MemoryAccessibility) => {
+    try {
+      const result = await api.saveWorldbuildSubjectEntry({
+        workspaceId,
+        subjectId: owner.id,
+        kind: 'memory',
+        existingId: entry.id,
+        entry: { summary: entry.summary || '', accessibility, occurredOn: entry.occurredOn ?? null },
+      });
+      if (!result.success) {
+        if (await reconcileCurrentScope()) showToast(result.error || 'Could not change the Memory.', 'error');
+        return;
+      }
+      await reload();
+    } catch (error) {
+      if (await reconcileCurrentScope()) showToast(error instanceof Error ? error.message : 'Could not change the Memory.', 'error');
+    }
+  };
+
   const cancelEditing = () => {
     setEditing(null);
     setComposing(false);
@@ -1688,14 +1712,14 @@ function Memories({ hidden, loading, workspaceId, owner, projection, api, reload
       )}
 
       <div>
-        <div role="group" aria-label="Show memories" className="flex flex-wrap items-center gap-1.5 border-b border-border-subtle pb-3">
-          <span className="mr-1 text-xs text-text-subtle">Show</span>
-          {([['all', 'All', projection?.memories.length ?? 0], ...(Object.entries(MEMORY_STATES) as Array<[MemoryAccessibility, typeof MEMORY_STATES[MemoryAccessibility]]>).map(([value, state]) => [value, state.label, projection?.memories.filter(entry => entry.accessibility === value).length ?? 0])] as Array<[MemoryAccessibility | 'all', string, number]>).map(([value, label, count]) => (
-            <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
-              className={`inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${filter === value ? 'border-border-strong bg-surface-hover text-text-primary' : count ? 'border-border-subtle text-text-secondary hover:text-text-primary' : 'border-border-subtle text-text-disabled'}`}>
-              {label}<span className="font-medium tabular-nums text-text-subtle">{count}</span>
-            </button>
-          ))}
+        <div className="border-b border-border-subtle pb-3">
+          <SegmentedControl value={filter} onChange={setFilter} label="Show memories" collapse="md" options={[
+            { value: 'all', label: 'All', count: projection?.memories.length ?? 0 },
+            ...(Object.entries(MEMORY_STATES) as Array<[MemoryAccessibility, typeof MEMORY_STATES[MemoryAccessibility]]>).map(([value, state]) => {
+              const count = projection?.memories.filter(entry => entry.accessibility === value).length ?? 0;
+              return { value, label: state.label, icon: state.icon, tooltip: state.description, count, disabled: !count && filter !== value };
+            }),
+          ]} />
         </div>
         <div className="custom-scrollbar max-h-[40rem] divide-y divide-border-subtle overflow-y-auto overscroll-contain">
           {loading && <div className="mt-3 h-24 animate-pulse rounded-card bg-surface-panel-muted/60 motion-reduce:animate-none" />}
@@ -1710,14 +1734,21 @@ function Memories({ hidden, loading, workspaceId, owner, projection, api, reload
                 onDelete={entry.managed ? undefined : () => setDeleting(entry)}
                 onOpenOrigin={originEventId && onOpenEntity ? () => onOpenEntity(originEventId, { tab: 'occurrences' }) : undefined}
                 onTrace={() => api.traceWorldbuildSubjectRecord(workspaceId, entry.id).then(result => result.trace ?? null)}
+                onRestore={!entry.managed && entry.accessibility !== 'available' ? () => setAccessibility(entry, 'available') : undefined}
+                onSuppress={!entry.managed && entry.accessibility === 'available' ? () => setAccessibility(entry, 'suppressed') : undefined}
+                onLose={!entry.managed && entry.accessibility !== 'inaccessible' ? () => setAccessibility(entry, 'inaccessible') : undefined}
               />
             );
           })}
           {!loading && !projection?.memories.length && (
-            <button type="button" onClick={() => setComposing(true)} className="mt-3 w-full rounded-card border border-dashed border-border-subtle px-5 py-9 text-center text-xs text-text-subtle transition-colors duration-200 ease-standard hover:border-border-strong hover:text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 motion-reduce:transition-none">
-              <Plus className="mx-auto mb-2 h-5 w-5" aria-hidden="true" />
-              No memories recorded yet.
-            </button>
+            <div className="mt-3 flex flex-col gap-3 rounded-card border border-dashed border-border-subtle px-5 py-5 sm:flex-row sm:items-center">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-border-subtle bg-surface-hover/30 text-text-muted"><Brain className="h-5 w-5" aria-hidden="true" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-text-primary">{name} has no memories yet</span>
+                <span className="block text-xs leading-relaxed text-text-muted">Events {name} took part in and scenes of the story add them here. You can also write one.</span>
+              </span>
+              <Button variant="ghost" size="sm" icon={Plus} onClick={() => setComposing(true)} className="shrink-0 self-start sm:self-auto">Add memory</Button>
+            </div>
           )}
         </div>
       </div>
@@ -1744,12 +1775,22 @@ function storyDay(clock: WorldDateValue | null): WorldDateValue | null {
   return { eraId, year, month, day };
 }
 
-function Statement({ entry, entities = [], calendar = null, onEdit, onDelete, onOpenOrigin, onTrace, onRestore }: {
-  entry: WorldbuildKnowledgeEntry; entities?: WorldbuildEntity[]; calendar?: Record<string, any> | null;
-  onEdit?(): void; onDelete?(): void; onOpenOrigin?(): void; onTrace?(): Promise<WorldbuildKnowledgeTrace | null>; onRestore?(): void;
+const LONG_MEMORY = 320;
+
+// Each kind of record keeps one colour wherever it is listed; the subject tag stays neutral beside it.
+const KIND_TONE: Record<string, string> = {
+  knowledge: 'border-kind-knowledge/35 bg-kind-knowledge/[0.12] text-kind-knowledge',
+  belief: 'border-kind-belief/35 bg-kind-belief/[0.12] text-kind-belief',
+  memory: 'border-kind-memory/35 bg-kind-memory/[0.12] text-kind-memory',
+};
+
+function Statement({ entry, entities = [], calendar = null, showKind = false, hideDay = false, onEdit, onDelete, onOpenOrigin, onTrace, onRestore, onSuppress, onLose }: {
+  entry: WorldbuildKnowledgeEntry; entities?: WorldbuildEntity[]; calendar?: Record<string, any> | null; showKind?: boolean; hideDay?: boolean;
+  onEdit?(): void; onDelete?(): void; onOpenOrigin?(): void; onTrace?(): Promise<WorldbuildKnowledgeTrace | null>; onRestore?(): void; onSuppress?(): void; onLose?(): void;
 }) {
   const menuRef = useRef<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [unfolded, setUnfolded] = useState(false);
   const [trace, setTrace] = useState<WorldbuildKnowledgeTrace | null>(null);
   const showTrace = async () => {
     setMenuOpen(false);
@@ -1772,23 +1813,33 @@ function Statement({ entry, entities = [], calendar = null, onEdit, onDelete, on
     .map(id => entities.find(item => item.id === id)?.canonicalName)
     .filter((name): name is string => Boolean(name));
   const dot = <span aria-hidden="true" className="text-text-disabled">·</span>;
-  const happenedOn = entry.kind === 'memory' && calendar && entry.occurredOn ? formatWorldDate(calendar, entry.occurredOn) : '';
+  const happenedOn = entry.kind === 'memory' && !hideDay && calendar && entry.occurredOn ? formatWorldDate(calendar, entry.occurredOn) : '';
+  const text = entry.statement || entry.summary || '';
+  const foldable = entry.kind === 'memory' && text.length > LONG_MEMORY;
+  // Only a memory out of reach gets colour; an available one wears the quiet memory mark.
+  const quiet = entry.kind === 'memory' && entry.accessibility === 'available';
+  const LeadIcon = entry.kind === 'memory'
+    ? (quiet ? Brain : MemoryIcon)
+    : showKind ? (entry.kind === 'belief' ? Lightbulb : Check) : null;
+  const leadTone = entry.kind === 'memory' && !quiet ? memoryState?.badge : KIND_TONE[entry.kind] ?? 'border-border-subtle bg-surface-hover/30 text-text-muted';
   return (
-    <article className="group flex gap-3 py-3 text-sm text-text-secondary">
-      {MemoryIcon && (
-        <span data-tooltip={label} className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-control border ${memoryState?.badge}`}>
-          <MemoryIcon className="h-3.5 w-3.5" aria-label={label} />
+    <article className={`group flex gap-3 py-3 text-sm text-text-secondary ${entry.kind === 'memory' && !quiet ? 'opacity-75' : ''}`}>
+      {LeadIcon && (
+        <span data-tooltip={label} className={`mt-px flex h-7 w-7 shrink-0 items-center justify-center rounded-control border ${leadTone}`}>
+          <LeadIcon className="h-3.5 w-3.5" aria-label={label} />
         </span>
       )}
       <div className="min-w-0 flex-1">
-        <div className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+        <div className="mb-1 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           {entry.kind === 'memory' ? (
             <>
-              {happenedOn && <><span className="font-medium tabular-nums text-text-secondary">{happenedOn}</span>{dot}</>}
-              <span className="inline-flex items-center gap-1 text-text-muted">{OriginIcon && <OriginIcon className="h-3 w-3" aria-hidden="true" />}{origin.label}</span>
-              {occurrenceTitle && (onOpenOrigin
-                ? <button type="button" onClick={onOpenOrigin} className="ml-1 inline-flex min-h-6 max-w-full items-center gap-1.5 truncate rounded-full border border-border-subtle bg-surface-hover/35 px-2.5 font-medium text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"><span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-entity-event" />{occurrenceTitle}</button>
-                : <span className="max-w-full truncate text-text-muted">{occurrenceTitle}</span>)}
+              {occurrenceTitle
+                ? <EntityTag name={occurrenceTitle} type="Events" onClick={onOpenOrigin} neutral />
+                : <span className="inline-flex items-center gap-1 whitespace-nowrap text-text-muted">{OriginIcon && <OriginIcon className="h-3 w-3" aria-hidden="true" />}{origin.label}</span>}
+              {happenedOn && <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums text-text-muted"><CalendarDays className="h-3 w-3" aria-hidden="true" />{happenedOn}</span>}
+              {!quiet && memoryState && <span className={`whitespace-nowrap rounded-full border px-1.5 text-[11px] font-medium ${memoryState.badge}`}>{memoryState.label}</span>}
+              {entry.accessibility === 'inaccessible' && <span className="text-text-subtle">Can no longer be reached</span>}
+              {onRestore && entry.accessibility === 'suppressed' && <button type="button" onClick={onRestore} className="inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-full px-1.5 text-[11px] font-semibold text-text-muted hover:bg-tint/10 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"><RotateCcw aria-hidden="true" className="h-3 w-3" />Bring back</button>}
             </>
           ) : (
             <>
@@ -1801,7 +1852,10 @@ function Statement({ entry, entities = [], calendar = null, onEdit, onDelete, on
             </>
           )}
         </div>
-        <SpoilerCover field={entryKey(entry)}><p className="whitespace-pre-wrap leading-relaxed text-text-primary"><SpoilerText text={entry.statement || entry.summary} /></p></SpoilerCover>
+        <SpoilerCover field={entryKey(entry)}><p className={`whitespace-pre-wrap leading-relaxed text-text-primary ${foldable && !unfolded ? 'line-clamp-3' : ''}`}><SpoilerText text={text} /></p></SpoilerCover>
+        {foldable && (
+          <button type="button" onClick={() => setUnfolded(value => !value)} className="mt-1 whitespace-nowrap text-xs font-medium text-text-muted hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">{unfolded ? 'Show less' : 'Show more'}</button>
+        )}
         {trace && <TraceChain trace={trace} onClose={() => setTrace(null)} />}
       </div>
       {(
@@ -1810,6 +1864,9 @@ function Statement({ entry, entities = [], calendar = null, onEdit, onDelete, on
           <Menu anchorRef={menuRef} open={menuOpen} onClose={() => setMenuOpen(false)} label={`${label} entry actions`} className="w-48" align="right">
             {onEdit && <MenuItem icon={Pencil} label="Edit" onSelect={() => { setMenuOpen(false); onEdit(); }} />}
             {onRestore && <MenuItem icon={Eye} label="Bring back" onSelect={() => { setMenuOpen(false); onRestore(); }} />}
+            {onSuppress && <MenuItem icon={EyeOff} label="Suppress" onSelect={() => { setMenuOpen(false); onSuppress(); }} />}
+            {onLose && <MenuItem icon={LockKeyhole} label="Make inaccessible" onSelect={() => { setMenuOpen(false); onLose(); }} />}
+            {onOpenOrigin && entry.kind === 'memory' && <MenuItem icon={CalendarDays} label="Open the event" onSelect={() => { setMenuOpen(false); onOpenOrigin(); }} />}
             {onTrace && <MenuItem icon={Route} label="How they know" onSelect={showTrace} />}
             <SpoilerMenuItem field={entryKey(entry)} onDone={() => setMenuOpen(false)} />
             {onDelete && <MenuItem icon={Trash2} label="Delete" danger onSelect={() => { setMenuOpen(false); onDelete(); }} />}
@@ -1852,27 +1909,122 @@ function LookBack({ workspaceId, owner, entities, api, calendar, clock, onClose 
     }).catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'Could not read that day.'); });
     return () => { active = false; };
   }, [api, workspaceId, owner.id, date?.eraId, date?.year, date?.month, date?.day]);
-  // Newest first: looking back starts from what the day closed on.
-  const entries = view
-    ? [...view.known, ...view.beliefs, ...view.memories].sort((a, b) => b.position.sequence - a.position.sequence)
-    : [];
+  const [kind, setKind] = useState<'all' | 'knowledge' | 'belief' | 'memory'>('all');
+  // The first day they hold anything, so an empty day can point to where the record starts.
+  const [firstDay, setFirstDay] = useState<WorldDateValue | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.getWorldbuildFirstKnowledgeDay(workspaceId, owner.id).then(result => {
+      if (live && result.success && result.day) setFirstDay({ ...result.day });
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [api, workspaceId, owner.id]);
+  // Newest first by default: looking back starts from what the day closed on.
+  const [oldestFirst, setOldestFirst] = useState(false);
+  const all = view ? [...view.known, ...view.beliefs, ...view.memories] : [];
+  // Grouped by day, so the order follows the day first and the order of writing within it. What has no
+  // day counts on every day and closes the list either way.
+  const dayOf = (entry: { occurredOn?: WorldDateValue | null; storyDay?: WorldDateValue }) => entry.occurredOn || entry.storyDay || null;
+  const eraIndex = (eraId: unknown) => Math.max(0, (calendar?.eras || []).findIndex((era: { id: string }) => era.id === String(eraId)));
+  const dayKey = (day: WorldDateValue) => [eraIndex(day.eraId), Number(day.year), Number(day.month), Number(day.day)];
+  const entries = all
+    .filter(entry => kind === 'all' || entry.kind === kind)
+    .sort((a, b) => {
+      const dayA = dayOf(a);
+      const dayB = dayOf(b);
+      if (!dayA || !dayB) return dayA ? -1 : dayB ? 1 : a.position.sequence - b.position.sequence;
+      const keyA = dayKey(dayA);
+      const keyB = dayKey(dayB);
+      const byDay = keyA.map((part, index) => part - keyB[index]).find(part => part !== 0) ?? 0;
+      return (oldestFirst ? 1 : -1) * (byDay || a.position.sequence - b.position.sequence);
+    });
+  const count = (value: string) => all.filter(entry => entry.kind === value).length;
+  const today = clock ? { eraId: clock.eraId, year: clock.year, month: clock.month, day: clock.day } : null;
+  const onToday = !today || (date && String(date.eraId) === String(today.eraId) && Number(date.year) === Number(today.year) && Number(date.month) === Number(today.month) && Number(date.day) === Number(today.day));
+  const name = firstName(owner.canonicalName);
+  const dayLabel = (entry: { occurredOn?: WorldDateValue | null; storyDay?: WorldDateValue }) => {
+    const day = dayOf(entry);
+    return calendar && day ? formatWorldDate(calendar, day) : 'Without a day';
+  };
+  const previousDay = date ? stepWorldDay(calendar, date, -1) : null;
+  // Looking back stops at today: the story has not reached the days after it.
+  const nextDay = date && !onToday ? stepWorldDay(calendar, date, 1) : null;
   return (
-    <section aria-label="Look back" className="space-y-3 rounded-card border border-border-subtle bg-surface-canvas/30 p-3">
-      <div>
-        <div className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
-          <History className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="flex-1">Look back</span>
-          <IconButton icon={X} size="sm" label="Close look back" onClick={onClose} />
+    <Modal onClose={onClose} size="xl" title={`Look back with ${name}`} subtitle="What they knew, believed and remembered by the end of a day" icon={History} iconClassName="text-text-muted">
+      {/* The arrows hug the date they step, with the room the rows below have. Where the story is now closes the
+          same line; when narrow the date takes the line and the way back sits centred under it. */}
+      <div className="@container px-4 py-4 sm:px-5">
+        <div className="flex flex-col items-center gap-2.5 @min-[38rem]:flex-row">
+          <div className="flex w-full min-w-0 items-center gap-2 @min-[38rem]:w-[25rem] @min-[38rem]:flex-none">
+            <IconButton icon={ChevronLeft} size="md" className="border border-border-default" label="The day before" disabled={!previousDay} onClick={() => previousDay && setDate(previousDay)} />
+            <WorldDateInput className="flex-1" calendar={calendar} value={date} onChange={setDate} allowClear={false} label="Day" emptyLabel="Choose a day" />
+            <IconButton icon={ChevronRight} size="md" className="border border-border-default" label="The day after" disabled={!nextDay} onClick={() => nextDay && setDate(nextDay)} />
+          </div>
+          <span className="hidden flex-1 @min-[38rem]:block" />
+          {onToday
+            ? <span className="inline-flex h-7 w-fit shrink-0 items-center whitespace-nowrap rounded-full border border-border-subtle px-2.5 text-xs text-text-secondary">Today in the story</span>
+            : <Button variant="subtle" size="sm" icon={Undo2} className="w-fit shrink-0 whitespace-nowrap" onClick={() => setDate(today)}>Back to today</Button>}
         </div>
-        <p className="text-xs leading-relaxed text-text-muted">What {firstName(owner.canonicalName)} knew, believed and remembered by the end of a day of the story.</p>
       </div>
-      <WorldDateInput className="w-full" calendar={calendar} value={date} onChange={setDate} allowClear={false} label="Day" emptyLabel="Choose a day" />
-      {error && <p className="text-xs text-status-danger">{error}</p>}
-      <div className="custom-scrollbar max-h-[28rem] divide-y divide-border-subtle overflow-y-auto overscroll-contain">
-        {entries.map(entry => <Statement key={entry.id} entry={entry} entities={entities} calendar={calendar} />)}
-        {view && !entries.length && <p className="py-4 text-center text-xs text-text-subtle">Nothing recorded by that day.</p>}
+      <div className="@container flex items-center gap-2 border-y border-border-subtle px-4 py-2.5 sm:px-5">
+        <div className="min-w-0 flex-1">
+          <SegmentedControl value={kind} onChange={setKind} label="Show" collapse="md" options={[
+            { value: 'all', label: 'All', count: view ? all.length : null },
+            { value: 'knowledge', label: 'Known', icon: Check, iconClassName: 'text-kind-knowledge', count: view ? count('knowledge') : null },
+            { value: 'belief', label: 'Believed', icon: Lightbulb, iconClassName: 'text-kind-belief', count: view ? count('belief') : null },
+            { value: 'memory', label: 'Memories', icon: Brain, iconClassName: 'text-kind-memory', count: view ? count('memory') : null },
+          ]} />
+        </div>
+        {/* A square the height of the filter, the arrows in its middle; the order it shows is in the tooltip. */}
+        <button
+          type="button"
+          aria-label={oldestFirst ? 'Oldest first, switch to newest first' : 'Newest first, switch to oldest first'}
+          data-tooltip={oldestFirst ? 'Oldest first. Click for newest first.' : 'Newest first. Click for oldest first.'}
+          onClick={() => setOldestFirst(value => !value)}
+          className="inline-flex h-[2.625rem] w-[2.625rem] shrink-0 items-center justify-center rounded-control border border-border-default text-text-secondary transition-colors hover:border-border-strong hover:bg-surface-hover/40 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        >
+          <ArrowDownUp aria-hidden="true" className="h-4 w-4" />
+        </button>
       </div>
-    </section>
+      <div className="custom-scrollbar max-h-[60vh] min-h-[12rem] divide-y divide-border-subtle overflow-y-auto overscroll-contain px-4 sm:px-5">
+        {error && <p className="py-4 text-xs text-status-danger">{error}</p>}
+        {!view && !error && (
+          <div className="space-y-4 py-4" aria-hidden="true">
+            {[0, 1, 2].map(index => (
+              <div key={index} className="flex gap-3">
+                <span className="h-7 w-7 shrink-0 animate-pulse rounded-control bg-surface-hover/50" />
+                <span className="flex-1 space-y-2"><span className="block h-2.5 w-1/3 animate-pulse rounded bg-surface-hover/60" /><span className="block h-2.5 w-11/12 animate-pulse rounded bg-surface-hover/40" /></span>
+              </div>
+            ))}
+          </div>
+        )}
+        {entries.map((entry, index) => {
+          // A day heading each time the day changes; entries without a day share one heading.
+          const label = dayLabel(entry);
+          const heading = index === 0 || dayLabel(entries[index - 1]) !== label;
+          return (
+            <Fragment key={entry.id}>
+              {heading && <div className="sticky top-0 z-[1] -mx-4 flex items-center gap-2 bg-surface-panel/95 px-4 pb-1.5 pt-3 text-xs font-semibold text-text-muted backdrop-blur sm:-mx-5 sm:px-5">{dayOf(entry) ? <CalendarDays aria-hidden="true" className="h-3.5 w-3.5" /> : <InfinityIcon aria-hidden="true" className="h-3.5 w-3.5" />}{label}<span className="font-normal tabular-nums text-text-subtle">{entries.filter(item => dayLabel(item) === label).length}</span></div>}
+              {heading && !dayOf(entry) && <p className="caption pb-1 pt-1">These have no day of their own, so they count on every day.</p>}
+              <Statement entry={entry} entities={entities} calendar={calendar} showKind hideDay />
+            </Fragment>
+          );
+        })}
+        {view && !entries.length && (
+          <div className="flex flex-col items-center gap-2 py-10 text-center">
+            <span className="flex h-10 w-10 items-center justify-center rounded-control border border-border-subtle bg-surface-hover/30 text-text-muted"><History className="h-5 w-5" aria-hidden="true" /></span>
+            <span className="text-sm font-semibold text-text-primary">{all.length ? 'Nothing of this kind by that day' : `Nothing recorded by ${date ? formatWorldDate(calendar, date) : 'that day'}`}</span>
+            {all.length > 0 && <Button variant="ghost" size="sm" onClick={() => setKind('all')}>Show all</Button>}
+            {!all.length && firstDay && (
+              <>
+                <span className="caption max-w-xs">The first thing {name} knows is from {formatWorldDate(calendar, firstDay)}.</span>
+                <Button variant="ghost" size="sm" className="whitespace-nowrap" onClick={() => setDate(firstDay)}>Go to {formatWorldDate(calendar, firstDay)}</Button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }
 
@@ -1944,33 +2096,103 @@ function AddCardModal({ owner, entities, existing, onClose, onAdd }: {
 
 const KNOWS_PEOPLE = new Set(['Characters', 'Creatures']);
 
-function AddPeopleModal({ owner, entities, onClose, onAdd }: {
-  owner: WorldbuildEntity; entities: WorldbuildEntity[]; onClose(): void; onAdd(memberIds: string[]): Promise<void>;
+function AddPeopleModal({ owner, entities, existing, onClose, onAdd }: {
+  owner: WorldbuildEntity; entities: WorldbuildEntity[]; existing: WorldbuildKnowledgeCard[];
+  onClose(): void; onAdd(memberIds: string[]): Promise<void>;
 }) {
   const [memberIds, setMemberIds] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const options = useMemo(() => entities
+  const knownBy = useMemo(() => new Map(existing.map(card => [card.targetId, card])), [existing]);
+  const people = useMemo(() => entities
     .filter(entity => entity.id !== owner.id && entity.status !== 'proposed' && KNOWS_PEOPLE.has(entity.type))
-    .map(entity => ({ id: entity.id, label: entity.canonicalName, aliases: entity.aliases, group: entity.type.replace(/s$/, '') })),
-  [entities, owner.id]);
+    .sort((a, b) => Number(knownBy.has(a.id)) - Number(knownBy.has(b.id)) || a.canonicalName.localeCompare(b.canonicalName)),
+  [entities, owner.id, knownBy]);
+  const visible = useMemo(() => {
+    const needle = normalizeSearch(query);
+    return people.filter(person => (typeFilter === 'all' || person.type === typeFilter)
+      && (!needle || [person.canonicalName, ...(person.aliases ?? [])].some(name => normalizeSearch(String(name)).includes(needle))));
+  }, [people, query, typeFilter]);
+  const chosen = people.filter(person => memberIds.includes(person.id));
+  const toggle = (id: string) => setMemberIds(ids => (ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id]));
+  const knownReason = (card: WorldbuildKnowledgeCard) => {
+    const source = card.sources[0]?.sourceType;
+    return source && source !== 'manual' ? `Through ${SOURCE_LABELS[source] ?? source}` : '';
+  };
   const submit = async () => {
     setBusy(true);
     setError('');
     try { await onAdd(memberIds); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); } finally { setBusy(false); }
   };
   return (
-    <Modal onClose={onClose} size="md" title="People they know" icon={Users} iconClassName="text-text-muted">
+    <Modal onClose={onClose} size="wide" title={`People ${owner.canonicalName} knows`} subtitle="Who they are to each other, not what each of them knows" icon={Users} iconClassName="text-text-muted">
       <div className="space-y-4 p-4 sm:p-5">
-        <p className="text-sm leading-relaxed text-text-muted">
-          Choose who {owner.canonicalName} already knows. They know {owner.canonicalName} back. Only who they are is shared, not what each of them knows.
-        </p>
-        <SearchableSelect multiple values={memberIds} onChange={setMemberIds} options={options} ariaLabel="Choose people they know" placeholder="Search for people" />
+        <div className="grid gap-2 sm:grid-cols-2">
+          <p className="flex items-center gap-3 rounded-control border border-border-subtle bg-surface-canvas/30 px-4 py-3 text-xs leading-relaxed text-text-secondary">
+            <Route className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
+            It goes both ways. Everyone you pick knows {owner.canonicalName} back.
+          </p>
+          <p className="flex items-center gap-3 rounded-control border border-border-subtle bg-surface-canvas/30 px-4 py-3 text-xs leading-relaxed text-text-secondary">
+            <Lock className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
+            Only who they are is shared. Secrets and memories stay with each one.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-subtle" aria-hidden="true" />
+            <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search characters and creatures" aria-label="Search people" className={`${INPUT} pl-9`} autoFocus />
+          </label>
+          <SegmentedControl value={typeFilter} onChange={setTypeFilter} label="Show" options={[
+            { value: 'all', label: 'All' },
+            { value: 'Characters', label: 'Characters' },
+            { value: 'Creatures', label: 'Creatures' },
+          ]} />
+        </div>
+        <div className="max-h-[22rem] space-y-1.5 overflow-y-auto pr-1">
+          {!visible.length && <p className="rounded-control border border-dashed border-border-subtle px-4 py-6 text-center text-sm text-text-muted">{people.length ? 'Nobody matches your search.' : 'There are no other characters or creatures yet.'}</p>}
+          {visible.map(person => {
+            const card = knownBy.get(person.id);
+            const selected = memberIds.includes(person.id);
+            const typeMeta = meta(person.type);
+            const TypeIcon = typeMeta.icon;
+            const detail = card ? knownReason(card) : '';
+            return (
+              <div
+                key={person.id}
+                role="button"
+                tabIndex={card ? -1 : 0}
+                aria-disabled={Boolean(card)}
+                aria-pressed={selected}
+                onClick={() => !card && toggle(person.id)}
+                onKeyDown={event => { if (!card && (event.key === ' ' || event.key === 'Enter')) { event.preventDefault(); toggle(person.id); } }}
+                className={`flex min-h-[3.25rem] items-center gap-3 rounded-control border px-3 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 motion-reduce:transition-none ${
+                  card ? 'border-border-subtle opacity-70'
+                    : selected ? 'cursor-pointer border-accent/40 bg-accent/[0.06]'
+                      : 'cursor-pointer border-border-subtle bg-surface-canvas/20 hover:border-border-default hover:bg-surface-hover/35'}`}
+              >
+                <span className="pointer-events-none"><Checkbox checked={Boolean(card) || selected} disabled={Boolean(card)} ariaLabel={person.canonicalName} /></span>
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-control border ${typeMeta.medallion}`}>
+                  <TypeIcon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-text-primary">{person.canonicalName}</span>
+                  <span className="block truncate text-xs text-text-subtle">{[typeMeta.label.replace(/s$/, ''), person.aliases?.length ? `Also ${person.aliases.join(', ')}` : '', detail].filter(Boolean).join(' · ')}</span>
+                </span>
+                {card && <span className="shrink-0 rounded-full border border-border-subtle px-2 py-0.5 text-xs text-text-muted">Already knows</span>}
+              </div>
+            );
+          })}
+        </div>
         {error && <p role="alert" className="text-xs text-status-danger">{error}</p>}
       </div>
-      <footer className="flex justify-end gap-2 border-t border-border-subtle px-4 py-4 sm:px-5">
+      <footer className="flex items-center gap-2 border-t border-border-subtle px-4 py-4 sm:px-5">
+        <span className="min-w-0 flex-1 truncate text-sm text-text-muted">
+          {chosen.length ? <><span className="font-semibold tabular-nums text-text-primary">{chosen.length}</span> new: {chosen.map(person => person.canonicalName).join(', ')}</> : 'Nobody chosen yet'}
+        </span>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button onClick={submit} disabled={!memberIds.length || busy}>Add</Button>
+        <Button onClick={submit} disabled={!memberIds.length || busy}>{chosen.length === 1 ? 'Add 1 person' : chosen.length ? `Add ${chosen.length} people` : 'Add'}</Button>
       </footer>
     </Modal>
   );

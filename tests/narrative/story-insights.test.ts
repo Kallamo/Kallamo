@@ -13,6 +13,7 @@ import { storyCanonPassages } from '../../src/main/features/narrative/umwelt/sto
 import { setWorkspaceExperienceMode } from '../../src/main/features/narrative/mode-orchestration';
 import { NarrativeSceneRepository } from '../../src/narrative/scenes';
 import { openFullSchemaDatabase, type FullSchemaDatabase } from '../database/full-schema-harness';
+import { storyMinute } from '../../src/shared/calendar-ordinal';
 
 const require = createRequire(import.meta.url);
 const { createWorldbuildDataService } = require('../../src/main/features/worldbuild/worldbuild-data.js');
@@ -116,6 +117,26 @@ describe('looking back in the world calendar', () => {
     expect(day(2)).toEqual(['The first snow fell on the harbor.']);
     expect(day(5).sort()).toEqual(['The bridge froze over.', 'The first snow fell on the harbor.']);
     expect(data.getSubjectKnowledge(WS, 'elias').memories).toHaveLength(2);
+  });
+
+  test('a statement the story wrote takes the story day of its turn; one written by a person keeps none', () => {
+    const data = createWorldbuildDataService(db);
+    const calendar = require('../../src/main/features/worldbuild/calendar-service.js');
+    calendar.getCalendar(db, WS);
+    calendar.saveRoleplayClock(db, WS, { eraId: 'ce', year: 1001, month: 3, day: 3, hour: 9, minute: 0 });
+    state.createEvent({
+      workspaceId: WS, originId: 't-day', interpreterId: 'model', allowedEntityIds: new Set(['elias', 'guild']),
+      storyMinute: storyMinute(calendar.getCalendar(db, WS), { eraId: 'ce', year: 1001, month: 3, day: 3, hour: 9, minute: 0 }),
+      event: { type: 'revelation', description: 'Turn t-day.', excerpt: 'Turn t-day.', participantIds: ['elias'], confidence: 0.98, operations: [
+        { type: 'knowledge', subjectId: 'elias', proposition: { subjectId: 'guild', predicate: 'gate-code', object: 'Dawnfall' }, category: 'capability', acquisition: 'witness', confidence: 0.98 }
+      ] }
+    });
+    authored('by-hand', [knowledge('k-hand', 'elias', 'The guild hall has two doors.')]);
+
+    const view = data.getSubjectKnowledge(WS, 'elias', { asOf: { eraId: 'ce', year: 1001, month: 3, day: 5 } });
+    const days = Object.fromEntries(view.known.map((entry: any) => [entry.origin.kind, entry.storyDay ?? null]));
+    expect(days).toEqual({ narrative: { eraId: 'ce', year: 1001, month: 3, day: 3 }, authored: null });
+    expect(data.getSubjectKnowledge(WS, 'elias').known.every((entry: any) => entry.storyDay === undefined)).toBe(true);
   });
 });
 

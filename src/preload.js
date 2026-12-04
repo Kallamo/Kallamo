@@ -215,6 +215,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   listWorldbuildEntityTemplates: (workspaceId) => ipcRenderer.invoke('list-worldbuild-entity-templates', { workspaceId }),
   saveWorldbuildEntityTemplate: (template) => ipcRenderer.invoke('save-worldbuild-entity-template', template),
   getWorldbuildSubjectKnowledge: (workspaceId, subjectId, asOf = null) => ipcRenderer.invoke('get-worldbuild-subject-knowledge', { workspaceId, subjectId, asOf }),
+  getWorldbuildFirstKnowledgeDay: (workspaceId, subjectId) => ipcRenderer.invoke('get-worldbuild-first-knowledge-day', { workspaceId, subjectId }),
+  listWorldbuildFactHolders: (workspaceId, factId) => ipcRenderer.invoke('list-worldbuild-fact-holders', { workspaceId, factId }),
   traceWorldbuildSubjectRecord: (workspaceId, recordId) => ipcRenderer.invoke('trace-worldbuild-subject-record', { workspaceId, recordId }),
   listWorldbuildFacts: (workspaceId) => ipcRenderer.invoke('list-worldbuild-facts', { workspaceId }),
   saveWorldbuildFact: (payload) => ipcRenderer.invoke('save-worldbuild-fact', payload),

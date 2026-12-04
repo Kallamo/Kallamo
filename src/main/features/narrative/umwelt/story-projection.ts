@@ -78,7 +78,8 @@ export function projectStoryRecord(record: StoryRecord): ProjectedStoryRecord | 
         relatedEntityIds: meta.relatedEntityIds,
         category: meta.category,
         status: 'active',
-        evidenceIds: meta.evidenceIds ?? []
+        evidenceIds: meta.evidenceIds ?? [],
+        occurredOn: meta.occurredOn
       });
     }
   } else if (record.kind === 'holding') {

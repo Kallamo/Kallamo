@@ -144,6 +144,16 @@ describe('Worldbuild writes in the story file', () => {
     data.deleteWorldFact({ workspaceId: WS, factId: fact.id });
     expect(story().filter(item => item.row.record_type === 'fact')).toEqual([]);
   });
+
+  test('a world Fact keeps the story day it became true, and a half-set day is dropped', () => {
+    const data = createWorldbuildDataService(db);
+    const day = { eraId: 'era', year: 412, month: 3, day: 16 };
+    data.saveWorldFact({ workspaceId: WS, entry: { title: 'Gate', statement: 'The northern gate is sealed.', occurredOn: day } });
+    const [fact] = data.listWorldFacts(WS);
+    expect(fact.occurredOn).toEqual(day);
+    data.saveWorldFact({ workspaceId: WS, existingId: fact.id, entry: { title: 'Gate', statement: 'The northern gate is sealed.', occurredOn: { eraId: 'era', year: 412 } } });
+    expect(data.listWorldFacts(WS)[0].occurredOn).toBeUndefined();
+  });
 });
 
 describe('Entities in the story file', () => {

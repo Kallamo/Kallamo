@@ -3,7 +3,7 @@ import { CalendarDays, X } from 'lucide-react';
 import SelectMenu from '../../components/ui/SelectMenu';
 import NumberInput from '../../components/ui/NumberInput';
 
-const COMPOUND_SEGMENT = 'min-w-0 bg-surface-input px-2 py-1.5 transition-colors focus-within:bg-surface-hover/45';
+const COMPOUND_SEGMENT = 'min-w-0 bg-surface-input px-1.5 py-1.5 transition-colors focus-within:bg-surface-hover/45';
 const COMPOUND_LABEL = 'block text-xs font-medium text-text-muted';
 const COMPOUND_NUMBER = 'min-h-9 w-full bg-transparent px-1.5 text-sm font-medium tabular-nums text-text-primary outline-none';
 
@@ -19,6 +19,28 @@ function daysInMonth(calendar, date) {
       ? Number(calendar.leapRule.extraDays || 1)
       : 0;
   return (calendar.months?.[Number(date.month) - 1]?.days || 1) + leapDay;
+}
+
+/**
+ * The day before or after, inside the same era. Crossing into another era returns null, since
+ * era order lives in the calendar's offsets and a step there is rarely what someone means.
+ */
+export function stepWorldDay(calendar, date, delta) {
+  if (!calendar || !date) return null;
+  const months = calendar.months?.length || 1;
+  const backward = calendar.eras?.find(item => item.id === date.eraId)?.direction === 'backward';
+  let { year, month, day } = { year: Number(date.year), month: Number(date.month), day: Number(date.day) + delta };
+  if (day < 1) {
+    month -= 1;
+    if (month < 1) { month = months; year += backward ? 1 : -1; }
+    day = daysInMonth(calendar, { ...date, year, month });
+  } else if (day > daysInMonth(calendar, { ...date, year, month })) {
+    day = 1;
+    month += 1;
+    if (month > months) { month = 1; year += backward ? -1 : 1; }
+  }
+  if (year < 1) return null;
+  return { ...date, year, month, day };
 }
 
 export function formatWorldDate(calendar, value, includeTime = false) {
@@ -88,14 +110,15 @@ export default function WorldDateInput({
   }
 
   return (
-      <fieldset className={`@container min-w-0 ${className}`} aria-describedby={rest['aria-describedby']}>
+      <fieldset className={`@container min-w-min ${className}`} aria-describedby={rest['aria-describedby']}>
         <legend className="sr-only">{label}</legend>
         <div className="flex min-w-0 items-start gap-1.5">
         <div className={`grid min-w-0 flex-1 gap-2 ${includeTime ? '@min-[34rem]:grid-cols-[minmax(0,1fr)_11rem]' : ''}`}>
           <div className="min-w-0" role="group" aria-label={`${label} date`}>
             {includeTime ? <span className={`${COMPOUND_LABEL} mb-1.5 px-1`}>Date</span> : null}
             <div className="overflow-hidden rounded-card border border-border-default bg-border-subtle transition-[border-color,box-shadow] focus-within:border-accent/50 focus-within:ring-2 focus-within:ring-accent/15">
-              <div className="grid grid-cols-[minmax(4.5rem,0.7fr)_minmax(8rem,1.3fr)] gap-px bg-border-subtle @min-[26rem]:grid-cols-[minmax(3.75rem,0.55fr)_minmax(8rem,1.45fr)_minmax(4.5rem,0.7fr)_minmax(5rem,0.9fr)]">
+              {/* Day, month, year and era share a line when there is room; in a narrow panel the era takes its own row instead of squeezing the month. */}
+              <div className="grid grid-cols-[minmax(2.75rem,0.55fr)_minmax(5.75rem,1.45fr)_minmax(3.75rem,0.7fr)] gap-px bg-border-subtle @min-[24rem]:grid-cols-[minmax(2.75rem,0.55fr)_minmax(5.75rem,1.45fr)_minmax(3.75rem,0.7fr)_minmax(3.25rem,0.9fr)]">
                 <CompoundNumberField
                   label="Day"
                   ariaLabel={`${label} day`}
@@ -115,7 +138,7 @@ export default function WorldDateInput({
                   value={date.year}
                   onChange={year => setCalendarPart({ year })}
                 />
-                <div className={COMPOUND_SEGMENT}>
+                <div className={`${COMPOUND_SEGMENT} col-span-3 @min-[24rem]:col-span-1`}>
                   <span className={COMPOUND_LABEL}>Era</span>
                   <SelectMenu unboxed ariaLabel={`${label} era`} value={date.eraId} onChange={eraId => setCalendarPart({ eraId })} options={calendar.eras.map(era => ({ value: era.id, label: era.shortName || era.name }))} />
                 </div>

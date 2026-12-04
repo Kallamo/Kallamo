@@ -403,12 +403,20 @@ export class NarrativeStateSystem {
     return { ...input, event, allowedEntityIds };
   }
 
-  // A turn's memory happened on the story day of that turn; a lore update describes no day of its own.
+  // A turn's memory and fact date from the story day of that turn. Update entities reads the story so far,
+  // so its memories take the current day; its facts are lore and hold from no day.
   private datedMemory(input: CreateEventInput, operation: NarrativeOperation): NarrativeOperation {
-    if (operation.type !== 'record-memory' || operation.memory.occurredOn) return operation;
-    if ((input.originType ?? 'chat-message') !== 'chat-message') return operation;
+    const dated = operation.type === 'record-memory' ? operation.memory.occurredOn
+      : operation.type === 'assert-fact' ? operation.fact.occurredOn
+        : true;
+    if (dated) return operation;
+    const origin = input.originType ?? 'chat-message';
+    if (origin !== 'chat-message' && !(origin === 'worldbuild-update' && operation.type === 'record-memory')) return operation;
     const occurredOn = this.storyDay(input.workspaceId, input.originId);
-    return occurredOn ? { ...operation, memory: { ...operation.memory, occurredOn } } : operation;
+    if (!occurredOn) return operation;
+    if (operation.type === 'record-memory') return { ...operation, memory: { ...operation.memory, occurredOn } };
+    if (operation.type === 'assert-fact') return { ...operation, fact: { ...operation.fact, occurredOn } };
+    return operation;
   }
 
   private storyDay(workspaceId: string, originId: string): WorldDay | null {

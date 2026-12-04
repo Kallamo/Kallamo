@@ -246,7 +246,23 @@ function createWorldbuildDataService(db) {
     const projection = projectSubjectKnowledge(workspaceId, subjectId, rows, createEntityNameResolver(workspaceId));
     projection.cards = knowledgeCards.listCards(workspaceId, subjectId);
     projection.asOf = options.asOf || null;
+    if (options.asOf) withStoryDays(workspaceId, subjectId, projection, at);
     return projection;
+  }
+
+  // Looking back groups by day. A statement the story wrote carries no day of its own, but the turn that
+  // wrote it sat on the story clock, so it takes that day. What a person wrote without a day keeps none.
+  function withStoryDays(workspaceId, subjectId, projection, at) {
+    const minutes = storyRecords().subjectRecordStoryMinutes(db, workspaceId, subjectId, at);
+    if (!minutes.size) return;
+    const calendar = require('./calendar-service').getCalendar(db, workspaceId);
+    const { dateOfStoryMinute } = require('../../../../dist-main/shared/calendar-ordinal');
+    for (const entry of [...projection.known, ...projection.beliefs, ...projection.memories]) {
+      if (entry.occurredOn || entry.origin?.kind === 'authored') continue;
+      const minute = minutes.get(entry.id);
+      const date = minute === undefined ? null : dateOfStoryMinute(calendar, minute);
+      if (date) entry.storyDay = { eraId: date.eraId, year: date.year, month: date.month, day: date.day };
+    }
   }
 
   function storyDayEnd(workspaceId, date) {
@@ -532,6 +548,7 @@ function createWorldbuildDataService(db) {
           ...(row.narrative_timestamp ? { timestamp: row.narrative_timestamp } : {}),
         },
         appliedAt: row.applied_at,
+        ...worldDay(payload.occurredOn),
       });
     }
     return [...current.values()];
@@ -546,6 +563,35 @@ function createWorldbuildDataService(db) {
       }
     }
     return null;
+  }
+
+  /** Who knows or believes a Fact, one line per holder; knowing wins over believing. */
+  function listFactHolders(workspaceId, factId) {
+    const projectId = requireText(workspaceId, 'workspaceId');
+    const fact = getWorldFactRecord(projectId, factId);
+    if (!fact) throw new Error('The Fact no longer exists.');
+    const resolveEntityName = createEntityNameResolver(projectId);
+    const rank = { knowledge: 0, observation: 1, belief: 2 };
+    const bySubject = new Map();
+    for (const holder of storyRecords().loadFactHolders(db, projectId, [fact.id, fact.referenceId], fact.payload.proposition || null)) {
+      const name = resolveEntityName(holder.subjectId);
+      if (!name) continue;
+      const current = bySubject.get(holder.subjectId);
+      if (current && rank[current.kind] <= rank[holder.kind]) continue;
+      bySubject.set(holder.subjectId, { subjectId: holder.subjectId, name, kind: holder.kind, negated: holder.negated });
+    }
+    return [...bySubject.values()].sort((left, right) => rank[left.kind] - rank[right.kind] || left.name.localeCompare(right.name));
+  }
+
+  /** The first world day a holder has any record on; null when none sits on the story clock. */
+  function firstSubjectKnowledgeDay(workspaceId, subjectId) {
+    const projectId = requireText(workspaceId, 'workspaceId');
+    const minute = storyRecords().firstSubjectStoryMinute(db, projectId, requireText(subjectId, 'subjectId'));
+    if (minute === null) return null;
+    const calendar = require('./calendar-service').getCalendar(db, projectId);
+    const { dateOfStoryMinute } = require('../../../../dist-main/shared/calendar-ordinal');
+    const date = dateOfStoryMinute(calendar, minute);
+    return date ? { eraId: date.eraId, year: date.year, month: date.month, day: date.day } : null;
   }
 
   function saveWorldFact(payload = {}) {
@@ -569,13 +615,14 @@ function createWorldbuildDataService(db) {
       operations.push(buildFactOperation(current.payload.proposition, 'retracted', evidenceId, {
         referenceId,
         relatedEntityIds: normalizeIds(current.payload.relatedEntityIds),
+        ...worldDay(current.payload.occurredOn),
       }));
     }
     operations.push(buildFactOperation(
       { subjectId: workspaceId, predicate: title, object: statement },
       'active',
       evidenceId,
-      { referenceId, relatedEntityIds },
+      { referenceId, relatedEntityIds, ...worldDay(entry.occurredOn) },
     ));
     persistManualEvent({
       workspaceId,
@@ -700,6 +747,8 @@ function createWorldbuildDataService(db) {
     listEntityTemplates,
     saveEntityTemplate,
     getSubjectKnowledge,
+    listFactHolders,
+    firstSubjectKnowledgeDay,
     traceSubjectRecord,
     getSubjectReview,
     listReviewCounts,
@@ -1109,6 +1158,7 @@ function buildFactOperation(proposition, status, evidenceId, metadata = {}) {
       evidenceIds: [evidenceId],
       referenceId: metadata.referenceId,
       relatedEntityIds: normalizeIds(metadata.relatedEntityIds),
+      ...(metadata.occurredOn ? { occurredOn: metadata.occurredOn } : {}),
     },
   };
 }

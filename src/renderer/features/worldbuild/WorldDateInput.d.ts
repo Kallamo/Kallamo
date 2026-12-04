@@ -22,4 +22,10 @@ export function formatWorldDate(
   includeTime?: boolean
 ): string;
 
+export function stepWorldDay(
+  calendar: Record<string, any>,
+  value: WorldDateValue,
+  delta: number
+): WorldDateValue | null;
+
 export default function WorldDateInput(props: WorldDateInputProps): ReactElement | null;

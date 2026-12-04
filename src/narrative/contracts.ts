@@ -101,6 +101,8 @@ export interface NarrativeFact {
   category?: KnowledgeCategory;
   status: 'active' | 'superseded' | 'retracted';
   evidenceIds: NarrativeId[];
+  /** The story day it became true, in the world calendar; absent when nobody said. */
+  occurredOn?: WorldDay;
 }
 
 export interface NarrativeState {
