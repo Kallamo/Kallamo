@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight, Backpack, Check, ChevronRight, Clock3, Eye, EyeOff, Flag, MapPin, Move, PanelLeftClose, PanelRightClose,
   PanelsLeftBottom, PanelsRightBottom, Plus, RefreshCw, RotateCcw, Settings2, X
@@ -11,6 +11,7 @@ import IconButton from '../../components/ui/IconButton';
 import PanelResizeHandle from '../../components/ui/PanelResizeHandle';
 import { Menu, MenuItem, MenuSeparator } from '../../components/ui/Menu';
 import { CENTER_MIN, ROLEPLAY_BLOCKS, blocksOfTab, panelSide, roleplayBlock } from '../layout/layout-model';
+import { DAYLIGHT, daylightPhase } from './daylight';
 import {
   moveBlock, resetRoleplayBlocks, resetRoleplayLayout, setBlock, setPanelSide, stepBlock, useLayout
 } from '../layout/layout-store';
@@ -25,6 +26,8 @@ import {
 } from './RoleplayPanelParts';
 import { conditionChangeItems, describeConditionChange, describeSkillChange, describeTimeResourceChanges, kindOf, skillChangeItems, startingProfileText } from './changeKinds';
 import ConditionChips from './ConditionChips';
+import KindChip, { KindIcon } from './KindChip';
+import { describeChange } from '../configuration/roleplay/NarrativeStateSection';
 import { describeSpanCheck } from '../chat/frame-format';
 import SEEDED_BY from '../../../shared/seed-provenance.json';
 import { openConfigurationSection } from '../configuration/open-section';
@@ -80,6 +83,9 @@ function RoleplayQuickPanel({
   const [pendingCount, setPendingCount] = useState(0);
   const [conditions, setConditions] = useState({ enabled: false, catalog: [], active: [] });
   const [closingScene, setClosingScene] = useState(false);
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const [conditionEditorId, setConditionEditorId] = useState(null);
+  const recentChangesRef = useRef(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const backgroundInputRef = useRef(null);
   const refreshFrameRef = useRef(null);
@@ -203,7 +209,11 @@ function RoleplayQuickPanel({
       || (entity.type === 'Creatures' && (entity.data?.scope || 'individual') !== 'group')),
     locations: entities.filter(entity => entity.type === 'Locations')
   }), [entities]);
-  const names = useMemo(() => new Map(entities.map(entity => [entity.id, entity.canonicalName])), [entities]);
+  // The type rides along on the names map, so change rows can draw people and places as
+  // dots in their type colour without another prop through every row.
+  const names = useMemo(() => Object.assign(new Map(entities.map(entity => [entity.id, entity.canonicalName])), {
+    types: new Map(entities.map(entity => [entity.id, entity.type]))
+  }), [entities]);
   const typeLabels = useMemo(() => new Map(templates.map(template => [
     template.typeId,
     template.displayName || meta(template.typeId).label
@@ -430,6 +440,7 @@ function RoleplayQuickPanel({
     setClosingScene(true);
     const result = await api.closeRoleplayScene(workspaceId);
     setClosingScene(false);
+    setConfirmingEnd(false);
     if (!result?.success) return showToast(result?.error || 'Could not end the scene.', 'error');
     showToast(result.alreadyClosed
       ? 'This scene already ended.'
@@ -449,6 +460,17 @@ function RoleplayQuickPanel({
       onRemove={conditionId => setCondition(entityId, conditionId, false)}
     />
   ) : null;
+
+  // Review opens the newest turn that waits, wherever Recent changes sits or however it was left.
+  const reviewChanges = () => {
+    const index = recentTurns.findIndex(turn => turn.changes.some(isPendingChange));
+    setTab('scene');
+    const saved = roleplayBlock(layout, 'recent-changes');
+    if (saved.hidden || saved.collapsed) setBlock('recent-changes', { hidden: false, collapsed: false });
+    if (index >= RECENT_TURN_LIMIT) setShowAllTurns(true);
+    if (index >= 0) setExpandedTurnId(recentTurns[index].key);
+    requestAnimationFrame(() => recentChangesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
 
   const openConfiguration = () => {
     onOpenConfiguration();
@@ -479,6 +501,8 @@ function RoleplayQuickPanel({
         presenceOf={entityId => presenceOf(entityId, scene)}
         typeLabels={typeLabels}
         resourcesOf={entityId => vitals.resources.get(entityId) || []}
+        conditionsOf={conditionsOf}
+        backgroundUrl={background?.imagePath ? `app-file:///${background.imagePath.replace(/\\/g, '/')}` : null}
         progress={vitals.progress}
         inventoryCount={inventory.length}
         onOpen={openPanel}
@@ -496,14 +520,26 @@ function RoleplayQuickPanel({
         typeLabel={typeLabels.get(entity.type)}
         presence={presenceOf(entity.id, scene)}
         resources={vitals.resources.get(entity.id) || []}
+        conditions={conditions.enabled ? conditionsOf(entity.id) : []}
+        onConditions={conditions.enabled ? () => setConditionEditorId(current => (current === entity.id ? null : entity.id)) : null}
         onPlay={() => setPlayer(entity.id)}
         onPresence={presence => changePresence(entity.id, presence)}
         onRemove={() => removeCharacter(entity.id)}
       />
-      {conditionsOf(entity.id).length > 0 && <div className="pb-1.5 pl-12 pr-2">{conditionChips(entity.id)}</div>}
+      {conditionEditorId === entity.id && (
+        <div className="animate-rise-in px-2 pb-1 pt-1.5">
+          <div className="flex items-start gap-2 rounded-lg border border-border-subtle bg-surface-canvas/40 p-2">
+            <div className="min-w-0 flex-1">{conditionChips(entity.id)}</div>
+            <IconButton icon={X} label="Close conditions" size="sm" onClick={() => setConditionEditorId(null)} />
+          </div>
+        </div>
+      )}
     </div>
   );
   const visibleTurns = showAllTurns ? recentTurns : recentTurns.slice(0, RECENT_TURN_LIMIT);
+  const latestTurnNumber = recentTurns.find(turn => turn.frame && turn.turnNumber)?.turnNumber || null;
+  const editPhase = DAYLIGHT[daylightPhase((clockDraft || clock)?.hour)];
+  const EditPhaseIcon = editPhase.icon;
 
   // A drop lands where the line shows, wherever the pointer is released inside the panel: over
   // a gap or over the dragged block itself, the last line shown still counts.
@@ -572,15 +608,9 @@ function RoleplayQuickPanel({
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border-subtle pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-2.5 text-accent">
           <RoleplayStatus processing={processing} pendingCount={pendingCount} stale={stale} />
-          <span className="min-w-0">
-            <span className="block text-xs font-bold uppercase tracking-[0.16em]">Roleplay</span>
-            {(processing || stale || pendingCount > 0) && (
-              <span className="mt-0.5 block truncate text-[0.6875rem] font-medium text-text-subtle">{roleplayStatusLabel}</span>
-            )}
-          </span>
+          <span className="block text-xs font-bold uppercase tracking-[0.16em]">Roleplay</span>
         </div>
         <div className="flex items-center gap-0.5">
-          {stale && <IconButton icon={RefreshCw} label="Update Narrative State with the reply you kept" size="sm" tone="accent" onClick={updateNarrativeState} />}
           <IconButton icon={Settings2} label="Roleplay settings" size="sm" onClick={openConfiguration} />
           <IconButton
             ref={layoutMenuRef}
@@ -616,22 +646,56 @@ function RoleplayQuickPanel({
         </div>
       </header>
 
+      {/* The header has no room for it, so what needs the player shows here in full, with its action. */}
+      {(processing || stale || pendingCount > 0) && (
+        <div role="status" className={`flex shrink-0 items-center gap-2.5 border-b py-2 pl-4 pr-3 ${processing ? 'border-border-subtle bg-tint/[0.03]' : stale ? 'border-accent/20 bg-accent/[0.07]' : 'border-status-warning/20 bg-status-warning/[0.06]'}`}>
+          {processing ? (
+            <span className="min-w-0 flex-1 text-[0.8125rem] text-text-secondary">Updating Narrative State…</span>
+          ) : stale ? (
+            <>
+              <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0 text-accent" />
+              <span className="min-w-0 flex-1 text-[0.8125rem] leading-snug text-text-primary">The reply you kept isn't read yet.</span>
+              <Button variant="primary" size="sm" loading={readingTurn} onClick={updateNarrativeState}>Update</Button>
+            </>
+          ) : (
+            <>
+              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent px-1.5 text-[0.6875rem] font-bold tabular-nums text-on-accent">{pendingCount > 99 ? '99+' : pendingCount}</span>
+              <span className="min-w-0 flex-1 text-[0.8125rem] text-text-primary">{pendingCount === 1 ? 'change waits for your review' : 'changes wait for your review'}</span>
+              <Button variant="ghost" size="sm" onClick={reviewChanges}>Review</Button>
+            </>
+          )}
+        </div>
+      )}
+
       {editingClock && calendar ? (
-        <section className="shrink-0 space-y-3 border-b border-border-subtle bg-surface-canvas/40 px-4 py-3">
+        <section aria-label="Date and time" className={`shrink-0 space-y-3 border-b border-border-subtle bg-gradient-to-br ${editPhase.band} to-transparent px-4 pb-4 pt-3`}>
+          <div className="flex items-center gap-2.5">
+            <span className={`flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-[0.5625rem] border ${editPhase.tile}`}><EditPhaseIcon aria-hidden="true" className="h-4 w-4" /></span>
+            <span className="min-w-0 flex-1 text-[0.8125rem] font-semibold text-text-primary">Date and time</span>
+            <IconButton icon={X} label="Cancel" size="sm" onClick={() => { setClockDraft(clock); setEditingClock(false); }} />
+          </div>
           <WorldDateInput calendar={calendar} value={clockDraft} includeTime allowClear={false} label="Roleplay date and time" emptyLabel="Set date and time" onChange={setClockDraft} />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => { setClockDraft(clock); setEditingClock(false); }}>Cancel</Button>
             <Button variant="primary" size="sm" icon={Check} onClick={saveClock}>Save time</Button>
           </div>
         </section>
-      ) : !clockHidden && (
+      ) : !clockHidden && (editingLayout ? (
+        // While editing, the clock is a block like the others: its header and a hide button.
+        <div className="shrink-0 px-3 pt-3">
+          <div className="rounded-card border border-dashed border-tint/20 bg-tint/[0.02] px-2 py-1.5">
+            <div className="flex min-h-7 items-center gap-2 px-1">
+              <span className="eyebrow min-w-0 flex-1 truncate">Clock</span>
+              <IconButton icon={EyeOff} label="Hide Clock" size="sm" onClick={() => setBlock('clock', { hidden: true })} />
+            </div>
+            <p className="px-1 pb-1 text-xs text-text-muted">Shown above the tabs.</p>
+          </div>
+        </div>
+      ) : (
         <div className="relative shrink-0">
           <PanelClock calendar={calendar} clock={clock} onEdit={() => setEditingClock(true)} />
-          {editingLayout && (
-            <IconButton icon={EyeOff} label="Hide clock" size="sm" onClick={() => setBlock('clock', { hidden: true })} className="absolute right-2 top-1/2 -translate-y-1/2 bg-surface-raised/85" />
-          )}
         </div>
-      )}
+      ))}
 
       <PanelTabs tab={tab} onChange={setTab} inventoryCount={inventory.length} />
 
@@ -639,9 +703,13 @@ function RoleplayQuickPanel({
           at its end instead, so its last block can scroll clear of the bar. */}
       {editingLayout && (
         <div className="absolute inset-x-0 bottom-0 z-30 border-t border-accent/25 bg-surface-raised shadow-overlay">
-          <div className="flex items-center justify-between gap-2 bg-accent/[0.08] py-2.5 pl-4 pr-3">
-            <span className="text-xs font-medium text-accent">Drag blocks or use their menu</span>
-            <span className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2.5 bg-accent/[0.08] py-2.5 pl-4 pr-3">
+            <Move aria-hidden="true" className="h-4 w-4 shrink-0 text-accent" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold text-accent">Editing layout</span>
+              <span className="block truncate text-[0.6875rem] text-text-muted">Drag a block, or use its arrows.</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5">
               <Button variant="subtle" size="sm" onClick={resetRoleplayBlocks}>Reset</Button>
               <Button variant="primary" size="sm" onClick={() => setEditingLayout(false)}>Done</Button>
             </span>
@@ -670,11 +738,8 @@ function RoleplayQuickPanel({
               ),
               'in-scene': (
                 <section>
-                  <SectionHead title="In scene">
-                    <span className="flex items-center gap-1">
-                      <Button variant="subtle" size="sm" icon={Flag} loading={closingScene} onClick={closeScene} data-tooltip="End the scene here and weigh what it earned: experience, attributes and skills.">End scene</Button>
-                      <Button variant="subtle" size="sm" icon={Plus} aria-expanded={addingCharacter} onClick={() => setAddingCharacter(value => !value)}>Add</Button>
-                    </span>
+                  <SectionHead title="In scene" count={(player ? 1 : 0) + otherCharacters.length}>
+                    <Button variant="subtle" size="sm" icon={Plus} aria-expanded={addingCharacter} onClick={() => setAddingCharacter(value => !value)}>Add</Button>
                   </SectionHead>
                   {addingCharacter && (
                     <div className="mb-2 animate-rise-in">
@@ -696,8 +761,7 @@ function RoleplayQuickPanel({
                   {player
                     ? (
                       <>
-                        <PlayerCard entity={player} typeLabel={typeLabels.get(player.type)} resources={vitals.resources.get(player.id) || []} progress={vitals.progress?.entityId === player.id ? vitals.progress : null} />
-                        {conditions.enabled && <div className="px-1 pb-1 pt-2">{conditionChips(player.id)}</div>}
+                        <PlayerCard entity={player} typeLabel={typeLabels.get(player.type)} resources={vitals.resources.get(player.id) || []} progress={vitals.progress?.entityId === player.id ? vitals.progress : null} conditions={conditionsOf(player.id).length || (conditions.catalog || []).some(condition => condition.status === 'confirmed') ? conditionChips(player.id) : null} />
                       </>
                     )
                     : <p className="rounded-card border border-dashed border-border-subtle px-3 py-5 text-center text-xs text-text-disabled">Choose who you play in Roleplay settings.</p>}
@@ -705,25 +769,54 @@ function RoleplayQuickPanel({
                   {nearby.length > 0 && <CastGroup presence="nearby" count={nearby.length}>{nearby.map(castRow)}</CastGroup>}
                   {awaitingReview.length > 0 && <p className="px-2 pt-2 text-xs text-text-subtle">Awaiting review in Recent changes: {awaitingReview.map(entity => entity.canonicalName).join(', ')}</p>}
                   {!otherCharacters.length && !awaitingReview.length && player && <p className="px-2 pt-3 text-center text-xs text-text-disabled">No one else is here.</p>}
+                  {/* Ending weighs the scene's growth at once, so it sits apart from Add and asks first. */}
+                  {confirmingEnd ? (
+                    <div className="mt-3 animate-rise-in rounded-card border border-accent/30 bg-accent/[0.05] px-3 py-2.5">
+                      <p className="text-[0.8125rem] leading-relaxed text-text-primary">{latestTurnNumber ? `End the scene at Turn ${latestTurnNumber}?` : 'End the scene here?'} Growth from its turns is weighed now.</p>
+                      <div className="mt-2.5 flex justify-end gap-1.5">
+                        <Button variant="ghost" size="sm" disabled={closingScene} onClick={() => setConfirmingEnd(false)}>Keep playing</Button>
+                        <Button variant="primary" size="sm" icon={Flag} loading={closingScene} onClick={closeScene}>End scene</Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingEnd(true)}
+                      className="mt-3 flex h-[2.125rem] w-full items-center justify-center gap-2 rounded-control border border-border-subtle text-xs font-semibold text-text-muted transition-colors hover:border-border-default hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                    >
+                      <Flag aria-hidden="true" className="h-3.5 w-3.5" />End scene
+                    </button>
+                  )}
                 </section>
               ),
               'recent-changes': (recentTurns.length > 0 || editingLayout) && (
-                <section>
+                <section ref={recentChangesRef} className="scroll-mt-2">
                   <SectionHead title="Recent changes" />
                   <ol className="relative">
-                    {visibleTurns.map((turn, index) => (
-                      <RecentTurn
-                        key={turn.key}
-                        turn={turn}
-                        last={index === visibleTurns.length - 1}
-                        names={names}
-                        definitions={definitions}
-                        open={expandedTurnId === turn.key}
-                        onToggle={() => setExpandedTurnId(current => current === turn.key ? null : turn.key)}
-                        onResolve={resolveRecentChange}
-                        resolvingChangeId={resolvingChangeId}
-                      />
-                    ))}
+                    {visibleTurns.map((turn, index) => {
+                      const day = turnDay(turn) || (index === 0 ? clockDay(clock) : null);
+                      const previousDay = index ? visibleTurns.slice(0, index).reverse().map(turnDay).find(Boolean) || clockDay(clock) : null;
+                      return (
+                        <Fragment key={turn.key}>
+                          {day && day !== previousDay && (
+                            <li aria-hidden="true" className="flex items-center gap-2 px-1 pb-1 pt-1.5">
+                              <span className="text-[0.6875rem] font-semibold text-text-secondary">{day}</span>
+                              <span className="h-px flex-1 bg-border-subtle" />
+                            </li>
+                          )}
+                          <RecentTurn
+                            turn={turn}
+                            last={index === visibleTurns.length - 1}
+                            names={names}
+                            definitions={definitions}
+                            open={expandedTurnId === turn.key}
+                            onToggle={() => setExpandedTurnId(current => current === turn.key ? null : turn.key)}
+                            onResolve={resolveRecentChange}
+                            resolvingChangeId={resolvingChangeId}
+                          />
+                        </Fragment>
+                      );
+                    })}
                   </ol>
                   {recentTurns.length > RECENT_TURN_LIMIT && (
                     <button
@@ -731,7 +824,7 @@ function RoleplayQuickPanel({
                       onClick={() => setShowAllTurns(value => !value)}
                       className="ml-8 mt-1.5 rounded-md px-1 text-xs font-semibold text-text-muted transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                     >
-                      {showAllTurns ? 'Show fewer' : 'Show all turns'}
+                      {showAllTurns ? 'Show fewer' : `Show ${recentTurns.length - RECENT_TURN_LIMIT} more`}
                     </button>
                   )}
                 </section>
@@ -742,6 +835,7 @@ function RoleplayQuickPanel({
           <InventoryTab
             player={player}
             inventory={inventory}
+            editing={editingLayout}
             onToggle={toggleEquipped}
             onTransfer={setTransfer}
             order={blocksOfTab(layout, 'inventory').map(block => block.id)}
@@ -830,17 +924,25 @@ function TransferEditor({ transfer, setTransfer, item, actors, locations, curren
 
 function turnTitle(turn) {
   if (turn.seeded) return SEEDED_BY.label;
-  if (turn.manual) return 'You';
+  if (turn.manual) return 'Your edits';
   return turn.frame ? `Turn ${turn.turnNumber}` : 'Recent change';
 }
 
-// Story turns carry the in-game moment; the player's own edits need no date at all.
+// Story turns carry the in-game time; the day shows once above them. The player's own edits need neither.
 function turnMoment(turn) {
   const point = turn.frame?.end;
   if (turn.manual || !point?.position) return '';
-  const time = `${String(point.position.hour ?? 0).padStart(2, '0')}:${String(point.position.minute ?? 0).padStart(2, '0')}`;
-  return `${formatTurnDate(point)} · ${time}`;
+  return clockTime(point.position);
 }
+
+// The day a turn ended on, as its divider reads, without the era.
+function turnDay(turn) {
+  const point = turn.frame?.end;
+  if (turn.manual || !point?.position) return null;
+  return `${point.position.day} ${point.display?.monthName || `Month ${point.position.month}`} ${point.position.year}`;
+}
+
+const clockDay = clock => (clock ? `${clock.day} ${clock.monthName || `Month ${clock.month}`} ${clock.year}` : null);
 
 function RecentTurn({ turn, last, names, definitions, open, onToggle, onResolve, resolvingChangeId }) {
   const pending = turn.changes.filter(isPendingChange).length;
@@ -854,7 +956,7 @@ function RecentTurn({ turn, last, names, definitions, open, onToggle, onResolve,
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        data-tooltip={moment && weekday ? `${moment} · ${weekday}` : undefined}
+        data-tooltip={moment ? [turn.frame?.end ? formatTurnDate(turn.frame.end) : '', moment, weekday].filter(Boolean).join(' · ') : undefined}
         className={`relative flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${open ? 'bg-tint/[0.05]' : 'hover:bg-tint/[0.03]'}`}
       >
         <span className="flex w-3.5 shrink-0 justify-center">
@@ -864,9 +966,9 @@ function RecentTurn({ turn, last, names, definitions, open, onToggle, onResolve,
           <span className={`shrink-0 font-semibold ${turn.manual ? 'text-accent' : 'text-entity-event'}`}>{turnTitle(turn)}</span>
           {moment && <span className="truncate text-xs text-text-muted tabular-nums">{moment}</span>}
         </span>
-        {pending > 0 && <span className="shrink-0 rounded-full bg-status-warning/12 px-2 py-0.5 text-[0.6875rem] font-semibold text-status-warning">{pending} to review</span>}
-        <span aria-hidden="true" className="flex shrink-0 gap-1">
-          {kinds.map(kind => <span key={kind} className={`h-[0.4375rem] w-[0.4375rem] rounded-full ${kindOf(kind).dot}`} />)}
+        {pending > 0 && <span className="shrink-0 whitespace-nowrap rounded-full bg-status-warning/12 px-2 py-0.5 text-[0.6875rem] font-semibold text-status-warning">{pending} waiting</span>}
+        <span className="flex shrink-0 items-center gap-1.5">
+          {kinds.map(kind => <KindIcon key={kind} kind={kind} className="h-3 w-3" />)}
         </span>
         <ChevronRight aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 text-text-disabled transition-transform duration-200 ease-standard ${open ? 'rotate-90' : ''}`} />
       </button>
@@ -894,17 +996,17 @@ function RecentTurnChange({ change, names, definitions, onResolve, resolving }) 
   const kind = kindOf(change.kind);
   const rejected = change.status === 'rejected';
   return (
-    <article className="rounded-lg border border-border-subtle bg-surface-canvas/40 px-3 py-2.5">
-      <div className="mb-1.5 flex flex-wrap items-center gap-2">
-        <span className={`inline-flex h-5 items-center rounded-md px-2 text-[0.6875rem] font-semibold ${kind.chip}`}>{kind.label}</span>
-        {change.status && (
-          <span className={`inline-flex items-center gap-1 text-[0.6875rem] ${pending ? 'text-status-warning' : rejected ? 'text-status-danger' : 'text-text-muted'}`}>
-            {pending ? <Clock3 aria-hidden="true" className="h-3 w-3" /> : rejected ? <X aria-hidden="true" className="h-3 w-3" /> : <Check aria-hidden="true" className="h-3 w-3 text-status-success" />}
-            {change.status.charAt(0).toUpperCase() + change.status.slice(1)}
-          </span>
-        )}
+    <article className={`rounded-lg border border-border-subtle bg-surface-canvas/40 px-3 py-2.5 ${rejected ? 'opacity-55' : ''}`}>
+      <div className="mb-1.5 flex min-w-0 items-center gap-2">
+        <KindChip kind={change.kind} label={chipLabel(change, names, definitions)} className="min-w-0" />
+        <span className="flex-1" />
+        {change.status && (pending
+          ? <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-status-warning/12 px-2 py-0.5 text-[0.6875rem] font-semibold text-status-warning"><Clock3 aria-hidden="true" className="h-3 w-3" />Waiting</span>
+          : rejected
+            ? <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[0.6875rem] text-text-muted"><X aria-hidden="true" className="h-3 w-3" />Rejected</span>
+            : <Check aria-label={change.status.charAt(0).toUpperCase() + change.status.slice(1)} data-tooltip={change.status.charAt(0).toUpperCase() + change.status.slice(1)} className="h-3.5 w-3.5 shrink-0 text-status-success" />)}
       </div>
-      {lead && <p className="text-[0.8125rem] leading-relaxed text-text-secondary">{lead}</p>}
+      {lead && <p className={`text-[0.8125rem] leading-relaxed text-text-secondary ${rejected ? 'line-through' : ''}`}>{lead}</p>}
       {details.map((detail, index) => (
         <p key={index} className="mt-1 flex gap-2 text-xs leading-relaxed text-text-muted">
           <span aria-hidden="true" className={kind.bullet}>•</span>
@@ -1018,6 +1120,16 @@ function formatTurnDate(point) {
   return `${position.day} ${point.display?.monthName || `Month ${position.month}`} ${position.year}${point.display?.eraShortName ? ` ${point.display.eraShortName}` : ''}`;
 }
 
+// The chip names the thing itself; the kind is already the icon.
+function chipLabel(change, names, definitions) {
+  if (change.kind === 'time') {
+    const skipped = describeElapsed(change.frame?.advance?.duration);
+    return skipped ? `${skipped} later` : 'Time';
+  }
+  const definitionName = change.definitionName || definitions.find(item => item.id === change.definitionId)?.name;
+  return describeChange({ ...change, definitionName }, names).label || kindOf(change.kind).label;
+}
+
 function describeRecentChange(change, names, definitions) {
   if (change.kind === 'scene') return describeSceneChange(change.patch, names);
   if (change.kind === 'inventory') return describeInventoryChange(change.patch, names);
@@ -1101,12 +1213,28 @@ function describeElapsed(duration) {
 
 function describeSceneChange(patch, names) {
   const details = [];
-  if (Object.hasOwn(patch || {}, 'locationId')) details.push(`Location changed to ${names.get(patch.locationId) || 'no current Location'}.`);
-  if (patch?.participantIds) details.push(`Active characters: ${nameList(patch.participantIds, names)}.`);
-  if (patch?.possibleObserverIds) details.push(`Possible observers: ${nameList(patch.possibleObserverIds, names)}.`);
-  if (patch?.nearbyIds) details.push(`Nearby characters: ${nameList(patch.nearbyIds, names)}.`);
-  if (patch?.objectIds) details.push(`Scene objects: ${nameList(patch.objectIds, names)}.`);
+  if (Object.hasOwn(patch || {}, 'locationId')) details.push(patch.locationId ? <EntityDots ids={[patch.locationId]} names={names} /> : 'No current location.');
+  if (patch?.participantIds) details.push(<EntityDots label="Here" ids={patch.participantIds} names={names} />);
+  if (patch?.possibleObserverIds?.length) details.push(<EntityDots label="Might notice" ids={patch.possibleObserverIds} names={names} />);
+  if (patch?.nearbyIds) details.push(<EntityDots label="Nearby" ids={patch.nearbyIds} names={names} />);
+  if (patch?.objectIds) details.push(<EntityDots label="Objects" ids={patch.objectIds} names={names} />);
   return details.length ? details : ['Scene state updated.'];
+}
+
+/** People, places and things as dots in their type colour, so the type reads without a word for it. */
+function EntityDots({ label = '', ids, names }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1">
+      {label && <span className="text-text-subtle">{label}:</span>}
+      {!ids?.length && <span className="text-text-subtle">no one</span>}
+      {(ids || []).map(id => (
+        <span key={id} className="inline-flex max-w-[11rem] items-center gap-1.5 whitespace-nowrap">
+          <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${meta(names.types?.get(id) || 'Characters').dot}`} />
+          <span className="truncate text-text-secondary">{names.get(id) || 'Unknown'}</span>
+        </span>
+      ))}
+    </span>
+  );
 }
 
 function describeInventoryChange(patch, names) {

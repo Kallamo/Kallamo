@@ -1,15 +1,17 @@
+import { Award, BookOpen, ChevronsUp, Clock3, Gauge, HeartPulse, MapPin, Package, SquarePlus } from 'lucide-react';
+
 // Colour names the kind of change, in the chat panel and in Configuration alike.
 // Whole class strings so Tailwind can see them.
 export const CHANGE_KINDS = {
-  scene: { label: 'Scene', group: 'Scene', chip: 'bg-entity-location/14 text-entity-location', dot: 'bg-entity-location', bullet: 'text-entity-location' },
-  narrative: { label: 'Narrative', group: 'Story events', chip: 'bg-entity-event/14 text-entity-event', dot: 'bg-entity-event', bullet: 'text-entity-event' },
-  inventory: { label: 'Inventory', group: 'Items', chip: 'bg-entity-item/14 text-entity-item', dot: 'bg-entity-item', bullet: 'text-entity-item' },
-  resource: { label: 'State', group: 'Resources', chip: 'bg-status-warning/14 text-status-warning', dot: 'bg-status-warning', bullet: 'text-status-warning' },
-  progress: { label: 'Progress', group: 'Progression', chip: 'bg-entity-creature/14 text-entity-creature', dot: 'bg-entity-creature', bullet: 'text-entity-creature' },
-  skill: { label: 'Skill', group: 'Skills', chip: 'bg-entity-creature/14 text-entity-creature', dot: 'bg-entity-creature', bullet: 'text-entity-creature' },
-  condition: { label: 'Condition', group: 'Conditions', chip: 'bg-status-danger/12 text-status-danger', dot: 'bg-status-danger', bullet: 'text-status-danger' },
-  entity: { label: 'Entity', group: 'New in the world', chip: 'bg-entity-concept/12 text-entity-concept', dot: 'bg-entity-concept', bullet: 'text-entity-concept' },
-  time: { label: 'Time', group: 'Time', chip: 'bg-status-info/14 text-status-info', dot: 'bg-status-info', bullet: 'text-status-info' }
+  scene: { label: 'Scene', icon: MapPin, group: 'Scene', chip: 'bg-entity-location/14 text-entity-location', dot: 'bg-entity-location', bullet: 'text-entity-location' },
+  narrative: { label: 'Narrative', icon: BookOpen, group: 'Story events', chip: 'bg-entity-event/14 text-entity-event', dot: 'bg-entity-event', bullet: 'text-entity-event' },
+  inventory: { label: 'Inventory', icon: Package, group: 'Items', chip: 'bg-entity-item/14 text-entity-item', dot: 'bg-entity-item', bullet: 'text-entity-item' },
+  resource: { label: 'State', icon: Gauge, group: 'Resources', chip: 'bg-status-warning/14 text-status-warning', dot: 'bg-status-warning', bullet: 'text-status-warning' },
+  progress: { label: 'Progress', icon: ChevronsUp, group: 'Progression', chip: 'bg-entity-creature/14 text-entity-creature', dot: 'bg-entity-creature', bullet: 'text-entity-creature' },
+  skill: { label: 'Skill', icon: Award, group: 'Skills', chip: 'bg-entity-creature/14 text-entity-creature', dot: 'bg-entity-creature', bullet: 'text-entity-creature' },
+  condition: { label: 'Condition', icon: HeartPulse, group: 'Conditions', chip: 'bg-status-danger/12 text-status-danger', dot: 'bg-status-danger', bullet: 'text-status-danger' },
+  entity: { label: 'Entity', icon: SquarePlus, group: 'New in the world', chip: 'bg-entity-concept/12 text-entity-concept', dot: 'bg-entity-concept', bullet: 'text-entity-concept' },
+  time: { label: 'Time', icon: Clock3, group: 'Time', chip: 'bg-status-info/14 text-status-info', dot: 'bg-status-info', bullet: 'text-status-info' }
 };
 
 export const kindOf = kind => CHANGE_KINDS[kind] || CHANGE_KINDS.entity;
@@ -40,7 +42,7 @@ export function describeConditionChange(change, who) {
 }
 
 /**
- * A turn's resource changes from story time, as one line: "Battery −1 (Mara), Stamina +3 (Tomas)".
+ * A turn's resource changes from story time, as one line: "Oxygen −1 (Mara), Stamina +3 (Tomas)".
  * Empty when nothing visible moved.
  */
 export function describeTimeResourceChanges(changes, names, definitions) {

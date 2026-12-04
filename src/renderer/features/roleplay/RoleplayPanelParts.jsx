@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import {
-  Backpack, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clapperboard, Gamepad2, HandHelping, Image as ImageIcon, Loader2, MapPin,
+  Backpack, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clapperboard, Gamepad2, HandHelping, HeartPulse, Image as ImageIcon, Loader2, MapPin,
   MoreHorizontal, PanelLeftOpen, PanelRightOpen, Pencil, RefreshCw, Search, Swords, Trash2, X
 } from 'lucide-react';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '../../components/ui/Menu';
@@ -12,6 +12,7 @@ import Tooltip from '../../components/ui/Tooltip';
 import { PortraitContext, usePortraitOf } from '../worldbuild/portraits';
 import FramedImage from '../worldbuild/FramedImage';
 import { BlockHeader, useBlockHeader } from './RoleplayLayoutBlock';
+import ConditionChips, { heldDetail } from './ConditionChips';
 
 export const PRESENCE = {
   participating: { label: 'Participating', icon: Swords, hint: 'Acts and speaks in the scene.' },
@@ -75,7 +76,7 @@ export function Avatar({ entity, player = false, size = 'md' }) {
 }
 
 /** The collapsed panel: a slim rail that keeps the scene in view beside the chat. */
-export function RoleplayRail({ statusLabel, processing, pendingCount, stale = false, onUpdate, calendar, clock, player, others, presenceOf, typeLabels, resourcesOf, progress, locationName, locationType, inventoryCount, onOpen, side = 'right' }) {
+export function RoleplayRail({ statusLabel, processing, pendingCount, stale = false, onUpdate, calendar, clock, player, others, presenceOf, typeLabels, resourcesOf, conditionsOf = () => [], progress, locationName, locationType, backgroundUrl = null, inventoryCount, onOpen, side = 'right' }) {
   const tipSide = side === 'right' ? 'left' : 'right';
   const OpenIcon = side === 'right' ? PanelRightOpen : PanelLeftOpen;
   const portraits = useContext(PortraitContext);
@@ -117,6 +118,7 @@ export function RoleplayRail({ statusLabel, processing, pendingCount, stale = fa
             </span>
           </div>
         )}
+        {conditionsOf(entity.id).length > 0 && <div className="mt-2.5"><ConditionChips held={conditionsOf(entity.id)} readOnly /></div>}
         {levels && <div className="mt-2.5 flex flex-col gap-2.5"><ProgressBlock progress={levels} namedAttributes={false} /></div>}
         {portrait && !levels
           ? <div className="mt-2"><ResourceTable resources={resourcesOf?.(entity.id) || []} bare /></div>
@@ -133,7 +135,7 @@ export function RoleplayRail({ statusLabel, processing, pendingCount, stale = fa
       </Tooltip>
       {stale && !processing ? (
         <Tooltip side={tipSide} content={<span className="font-medium text-text-primary">Update Narrative State with the reply you kept</span>}>
-          <button type="button" onClick={onUpdate} aria-label="Update Narrative State" className={`${railButton} h-8 w-8`}>
+          <button type="button" onClick={onUpdate} aria-label="Update Narrative State" className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-accent/40 bg-accent/12 transition-colors hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
             <RoleplayStatus stale />
           </button>
         </Tooltip>
@@ -167,6 +169,7 @@ export function RoleplayRail({ statusLabel, processing, pendingCount, stale = fa
           aria-label={`${formatWorldDate(calendar, clock)}, ${clockText(clock)}. Edit date and time`}
           className={`${railButton} w-[3.25rem] flex-col gap-0.5 py-1.5`}
         >
+          <PhaseIcon aria-hidden="true" className={`mb-0.5 h-3.5 w-3.5 ${phase.text}`} />
           <span className="font-mono text-[0.8125rem] font-semibold text-text-primary">{clockText(clock)}</span>
           <span className="text-[0.6875rem] text-text-muted">{shortDate(calendar, clock)}</span>
         </button>
@@ -180,13 +183,31 @@ export function RoleplayRail({ statusLabel, processing, pendingCount, stale = fa
             </button>
           </Tooltip>
         )}
-        {visible.map(entity => (
-          <Tooltip key={entity.id} side={tipSide} className={tipClass(entity)} content={actorTip(entity, presenceOf(entity.id))}>
-            <button type="button" onClick={() => onOpen('scene')} aria-label={`${entity.canonicalName}, ${PRESENCE[presenceOf(entity.id)]?.label}`} className={`${railButton} p-0.5`}>
-              <Avatar entity={entity} size="sm" />
-            </button>
-          </Tooltip>
-        ))}
+        {visible.map((entity, index) => {
+          const presence = presenceOf(entity.id);
+          const held = conditionsOf(entity.id);
+          // The list puts nearby people after the ones taking part, so the divider goes before the first of them.
+          const startsNearby = presence === 'nearby' && (index === 0 ? Boolean(player) : presenceOf(visible[index - 1].id) !== 'nearby');
+          return (
+            <Fragment key={entity.id}>
+              {startsNearby && <span aria-hidden="true" className="my-0.5 w-5 border-t border-dashed border-tint/20" />}
+              <Tooltip side={tipSide} className={tipClass(entity)} content={actorTip(entity, presence)}>
+                <button type="button" onClick={() => onOpen('scene')} aria-label={`${entity.canonicalName}, ${PRESENCE[presence]?.label}`} className={`${railButton} relative p-0.5 ${presence === 'nearby' ? 'opacity-60 hover:opacity-100' : ''}`}>
+                  <Avatar entity={entity} size="sm" />
+                  {held.length > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full border-2 border-surface-sidebar px-0.5 text-[0.5rem] font-bold leading-none text-white"
+                      style={{ backgroundColor: held[0].color }}
+                    >
+                      {held.length > 1 ? held.length : ''}
+                    </span>
+                  )}
+                </button>
+              </Tooltip>
+            </Fragment>
+          );
+        })}
         {hidden.length > 0 && (
           <Tooltip side={tipSide} content={<span className="block space-y-0.5">{hidden.map(entity => <span key={entity.id} className="block text-text-secondary">{entity.canonicalName}</span>)}</span>}>
             <button type="button" onClick={() => onOpen('scene')} aria-label={`${hidden.length} more in scene`} className={`${railButton} h-9 w-9 border border-border-default text-xs font-semibold text-text-secondary`}>
@@ -208,8 +229,15 @@ export function RoleplayRail({ statusLabel, processing, pendingCount, stale = fa
           </span>
         )}
       >
-        <button type="button" onClick={() => onOpen('scene')} aria-label={`Location: ${locationName || 'none'}`} className={`${railButton} h-10 w-10 text-entity-location`}>
-          <MapPin aria-hidden="true" className="h-[1.125rem] w-[1.125rem]" />
+        <button type="button" onClick={() => onOpen('scene')} aria-label={`Location: ${locationName || 'none'}`} className={`${railButton} relative h-10 w-10 text-entity-location`}>
+          {backgroundUrl ? (
+            <>
+              <img src={backgroundUrl} alt="" className="h-9 w-9 rounded-control border-[1.5px] border-entity-location/50 object-cover" />
+              <span aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 flex h-[1.125rem] w-[1.125rem] items-center justify-center rounded-md bg-surface-sidebar">
+                <MapPin className="h-3 w-3" />
+              </span>
+            </>
+          ) : <MapPin aria-hidden="true" className="h-[1.125rem] w-[1.125rem]" />}
         </button>
       </Tooltip>
       <span className="flex-1" />
@@ -278,12 +306,15 @@ export function PanelTabs({ tab, onChange, inventoryCount }) {
   );
 }
 
-export function SectionHead({ title, children }) {
+export function SectionHead({ title, count = null, children }) {
   const block = useBlockHeader();
   if (block) return <BlockHeader block={block} title={title} />;
   return (
     <div className="mb-2 flex min-h-7 items-center justify-between gap-2 px-1">
-      <h3 className="eyebrow">{title}</h3>
+      <span className="flex min-w-0 items-baseline gap-2">
+        <h3 className="eyebrow">{title}</h3>
+        {count != null && <span className="text-[0.6875rem] font-semibold tabular-nums text-text-subtle">{count}</span>}
+      </span>
       {children}
     </div>
   );
@@ -377,6 +408,7 @@ export function LocationHero({ locationId, locationName, locationOptions, onChan
     <div ref={heroRef} className={`relative overflow-hidden rounded-card border border-entity-location/30 ${imageUrl ? 'h-[9.5rem]' : 'h-[6.5rem] bg-gradient-to-br from-entity-location/12 to-transparent'}`}>
       {imageUrl && <img src={imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />}
       {imageUrl && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-transparent from-30% to-surface-sidebar/95" />}
+      {locationId && !imageUrl && <span className="absolute left-3 top-3 text-[0.6875rem] text-text-subtle">No background yet</span>}
       <button
         ref={menuRef}
         type="button"
@@ -410,7 +442,7 @@ export function LocationHero({ locationId, locationName, locationOptions, onChan
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[0.9375rem] font-semibold text-text-primary">{locationName || 'Choose a location'}</span>
-          <span className="block truncate text-xs text-entity-location">{inheritedFrom ? `Background from ${inheritedFrom}` : 'Current location'}</span>
+          <span className="block truncate text-xs text-entity-location">{!locationId ? 'Pick where the scene is' : inheritedFrom ? `Background from ${inheritedFrom}` : 'Current location'}</span>
         </span>
         <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-tint/15 bg-surface-canvas/55 text-text-primary backdrop-blur-md transition-colors group-hover/place:bg-surface-canvas/80">
           <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${pickerOpen ? 'rotate-180' : ''}`} />
@@ -434,7 +466,20 @@ const amount = value => (Math.abs(Number(value) || 0) >= 100000 ? compact.format
 const pair = resource => `${amount(resource.current)} / ${amount(resource.maximum)}`;
 
 const shareOf = (value, minimum, maximum) => Math.max(0, Math.min(100, ((value - minimum) / Math.max(1, maximum - minimum)) * 100));
-const shortName = name => (name.length <= 4 ? name : name.slice(0, 3));
+// Each attribute shows the shortest start, three letters or more, that no other attribute shares,
+// so Constitution and Concentration read "Cons" and "Conc" rather than "Con" twice.
+function shortNames(names) {
+  return names.map(name => {
+    if (name.length <= 4) return name;
+    let length = 3;
+    const clash = size => names.some(other => other !== name && other.slice(0, size).toLocaleLowerCase() === name.slice(0, size).toLocaleLowerCase());
+    while (length < name.length && clash(length)) length += 1;
+    return name.slice(0, length);
+  });
+}
+
+// Four columns or three, whichever leaves fewer empty cells: six attributes make two rows of three.
+const attributeColumns = count => (count <= 4 ? Math.max(count, 1) : ((4 - count % 4) % 4) <= ((3 - count % 3) % 3) ? 4 : 3);
 
 // The played character carries their resources, and their level and attributes when they progress.
 function ResourceTable({ resources, bare = false }) {
@@ -510,11 +555,11 @@ function ProgressBlock({ progress, namedAttributes = true }) {
         </div>
       </div>
       {progress.attributes.length > 0 && (
-        <div className="grid grid-cols-4 gap-1.5">
-          {progress.attributes.map(attribute => {
+        <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${attributeColumns(progress.attributes.length)}, minmax(0, 1fr))` }}>
+          {progress.attributes.map((attribute, index, list) => {
             const cell = (
               <span key={attribute.traitId} className="flex flex-col items-center rounded-lg bg-tint/[0.04] py-1.5">
-                <span className="text-xs text-text-muted">{shortName(attribute.name)}</span>
+                <span className="text-xs text-text-muted">{shortNames(list.map(item => item.name))[index]}</span>
                 <span className="text-[0.9375rem] font-bold tabular-nums text-text-primary">{attribute.value}</span>
               </span>
             );
@@ -555,7 +600,10 @@ function readCardOpen(entityId) {
   try { return localStorage.getItem(cardOpenKey(entityId)) !== 'closed'; } catch { return true; }
 }
 
-export function PlayerCard({ entity, typeLabel, resources = [], progress = null }) {
+const LEVEL_CHIP = 'shrink-0 whitespace-nowrap rounded-full bg-entity-event/14 px-2 py-0.5 text-[0.6875rem] font-semibold text-entity-event';
+
+// `conditions` sits at the card's foot: the played character's own, set by hand most often.
+export function PlayerCard({ entity, typeLabel, resources = [], progress = null, conditions = null }) {
   const portrait = usePortraitOf(entity.id);
   const levels = progress?.progresses && progress.mode === 'levels';
   const hasVitals = resources.length > 0 || levels;
@@ -601,11 +649,12 @@ export function PlayerCard({ entity, typeLabel, resources = [], progress = null 
               <span className="block truncate text-base font-semibold text-text-primary">{entity.canonicalName}</span>
               {role}
             </span>
-            {levels && !open && <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-entity-event">Level {progress.level}</span>}
+            {levels && !open && <span className={LEVEL_CHIP}>Level {progress.level}</span>}
           </span>
         </div>
-        {hasVitals && !open && <SlimBars resources={resources} className="px-3 pb-2.5 pt-1.5" />}
+        {resources.length > 0 && !open && <SlimBars resources={resources} limit={3} className="px-3 pb-2.5 pt-1.5" />}
         {hasVitals && open && <PlayerVitals resources={resources} progress={levels ? progress : null} className="border-t border-tint/[0.07] p-3" />}
+        {conditions && <div className="border-t border-tint/[0.07] px-3 py-2.5">{conditions}</div>}
       </div>
     );
   }
@@ -615,84 +664,104 @@ export function PlayerCard({ entity, typeLabel, resources = [], progress = null 
       <div className="flex items-center gap-3">
         <Avatar entity={entity} player size="lg" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[0.9375rem] font-semibold text-text-primary">{entity.canonicalName}</span>
+          {/* The level rides with the name, so a character without resources gets no row held open for it. */}
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-[0.9375rem] font-semibold text-text-primary">{entity.canonicalName}</span>
+            {levels && !open && <span className={LEVEL_CHIP}>Level {progress.level}</span>}
+          </span>
           {role}
         </span>
         {toggleButton(false)}
       </div>
-      {hasVitals && !open && <SlimBars resources={resources} className="mt-2 px-0.5" />}
+      {resources.length > 0 && !open && <SlimBars resources={resources} limit={3} className="mt-2 px-0.5" />}
       {hasVitals && open && <PlayerVitals resources={resources} progress={levels ? progress : null} className="mt-2.5 border-t border-tint/[0.07] px-0.5 pt-2.5" />}
+      {conditions && <div className="mt-2.5 border-t border-tint/[0.07] px-0.5 pt-2.5">{conditions}</div>}
     </div>
   );
 }
 
-export function CastRow({ entity, typeLabel, presence, resources = [], onPlay, onPresence, onRemove }) {
+// The first condition rides on the name line and the rest count; the tooltip names them all.
+function ConditionPeek({ held, onClick }) {
+  if (!held.length) return null;
+  const [first, ...rest] = held;
+  return (
+    <Tooltip
+      content={(
+        <span className="flex flex-col gap-1.5">
+          {held.map(condition => (
+            <span key={condition.conditionId} className="block">
+              <span className="flex items-center gap-1.5 font-semibold text-text-primary">
+                <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: condition.color }} />{condition.name}
+              </span>
+              {heldDetail(condition) && <span className="block pl-3 text-text-muted">{heldDetail(condition)}</span>}
+            </span>
+          ))}
+        </span>
+      )}
+    >
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={`Conditions: ${held.map(condition => condition.name).join(', ')}`}
+        className="flex min-w-0 shrink items-center gap-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+      >
+        <span className="inline-flex h-[1.375rem] min-w-0 max-w-[7rem] items-center gap-1.5 rounded-full border border-border-subtle bg-surface-canvas/50 px-2 text-[0.6875rem] font-semibold text-text-secondary">
+          <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: first.color }} />
+          <span className="truncate">{first.name}</span>
+        </span>
+        {rest.length > 0 && <span className="inline-flex h-[1.375rem] shrink-0 items-center rounded-full border border-border-subtle bg-tint/[0.06] px-1.5 text-[0.6875rem] font-semibold tabular-nums text-text-secondary">+{rest.length}</span>}
+      </button>
+    </Tooltip>
+  );
+}
+
+// One row for everyone in the scene: a portrait or their initial in a tile of the same size,
+// so rows with and without a picture line up. The group title already says their presence.
+export function CastRow({ entity, typeLabel, presence, resources = [], conditions = [], onConditions = null, onPlay, onPresence, onRemove }) {
   const portrait = usePortraitOf(entity.id);
   const [open, setOpen] = useState(false);
   const anchorRef = useRef(null);
   const typeMeta = meta(entity.type);
-  const presenceMeta = PRESENCE[presence] || PRESENCE.participating;
-  const PresenceIcon = presenceMeta.icon;
   const choose = action => () => {
     setOpen(false);
     action();
   };
-  const identity = (
-    <span className="min-w-0 flex-1">
-      <span className="block truncate text-sm font-semibold text-text-primary">{entity.canonicalName}</span>
-      <span className="flex items-center gap-1.5 text-xs">
-        <span className={`font-medium ${typeMeta.soft}`}>{typeLabel || typeMeta.label}</span>
-        <span aria-hidden="true" className="text-text-disabled">·</span>
-        <span className="inline-flex items-center gap-1 text-text-muted"><PresenceIcon aria-hidden="true" className="h-3 w-3" />{presenceMeta.label}</span>
-      </span>
-    </span>
-  );
-  const actions = (
-    <>
-      <button
-        ref={anchorRef}
-        type="button"
-        aria-label={`Actions for ${entity.canonicalName}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen(value => !value)}
-        className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-[color,background-color,opacity] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${open ? 'bg-tint/[0.08] text-text-primary opacity-100' : 'text-text-subtle opacity-0 hover:text-text-primary group-hover/cast:opacity-100 group-focus-within/cast:opacity-100'}`}
-      >
-        <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
-      </button>
-      <Menu anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} label={`Actions for ${entity.canonicalName}`} className="w-64">
-        <MenuItem icon={Gamepad2} iconClassName="text-accent" label={`Play as ${entity.canonicalName}`} onSelect={choose(onPlay)} />
-        <MenuSeparator />
-        <MenuLabel>Presence</MenuLabel>
-        {Object.entries(PRESENCE).map(([key, value]) => (
-          <MenuItem key={key} icon={value.icon} label={value.label} description={value.hint} checked={presence === key} onSelect={choose(() => onPresence(key))} />
-        ))}
-        <MenuSeparator />
-        <MenuItem icon={X} label="Remove from scene" danger onSelect={choose(onRemove)} />
-      </Menu>
-    </>
-  );
-
-  if (portrait) {
-    return (
-      <div className={`group/cast flex gap-3 rounded-card p-2 transition-colors ${open ? 'bg-tint/[0.06]' : 'bg-tint/[0.03] hover:bg-tint/[0.05]'}`}>
-        <FramedImage image={portrait} label={`Portrait of ${entity.canonicalName}`} className="relative h-16 w-12 shrink-0 rounded-control border border-border-default" />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-start gap-2 pt-0.5">{identity}{actions}</div>
-          <SlimBars resources={resources} limit={3} className="mt-auto pr-9" />
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className={`group/cast rounded-card px-2 py-1.5 transition-colors ${open ? 'bg-tint/[0.05]' : 'hover:bg-tint/[0.03]'}`}>
-      <div className="flex items-center gap-2.5">
-        <Avatar entity={entity} />
-        {identity}
-        {actions}
+    <div className={`group/cast flex gap-3 rounded-card p-2 transition-colors ${open ? 'bg-tint/[0.06]' : 'bg-tint/[0.03] hover:bg-tint/[0.05]'}`}>
+      {portrait
+        ? <FramedImage image={portrait} label={`Portrait of ${entity.canonicalName}`} className="relative h-[3.25rem] w-10 shrink-0 rounded-control border border-border-default" />
+        : <span aria-hidden="true" className={`flex h-[3.25rem] w-10 shrink-0 items-center justify-center rounded-control border text-base font-bold uppercase ${typeMeta.medallion}`}>{entity.canonicalName?.[0] || '?'}</span>}
+      <div className="flex min-w-0 flex-1 flex-col justify-center">
+        <div className="flex min-h-7 items-center gap-1.5">
+          <span className="min-w-12 truncate text-sm font-semibold text-text-primary">{entity.canonicalName}</span>
+          <span className="flex-1" />
+          <ConditionPeek held={conditions} onClick={onConditions || undefined} />
+          <button
+            ref={anchorRef}
+            type="button"
+            aria-label={`Actions for ${entity.canonicalName}`}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={() => setOpen(value => !value)}
+            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-[color,background-color,opacity] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${open ? 'bg-tint/[0.08] text-text-primary opacity-100' : 'text-text-subtle opacity-0 hover:text-text-primary group-hover/cast:opacity-100 group-focus-within/cast:opacity-100'}`}
+          >
+            <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+          </button>
+          <Menu anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} label={`Actions for ${entity.canonicalName}`} className="w-64">
+            <MenuItem icon={Gamepad2} iconClassName="text-accent" label={`Play as ${entity.canonicalName}`} onSelect={choose(onPlay)} />
+            {onConditions && <MenuItem icon={HeartPulse} label="Conditions" description="Add or remove what they carry." onSelect={choose(onConditions)} />}
+            <MenuSeparator />
+            <MenuLabel>Presence</MenuLabel>
+            {Object.entries(PRESENCE).map(([key, value]) => (
+              <MenuItem key={key} icon={value.icon} label={value.label} description={value.hint} checked={presence === key} onSelect={choose(() => onPresence(key))} />
+            ))}
+            <MenuSeparator />
+            <MenuItem icon={X} label="Remove from scene" danger onSelect={choose(onRemove)} />
+          </Menu>
+        </div>
+        <span className={`text-xs font-medium ${typeMeta.soft}`}>{typeLabel || typeMeta.label}</span>
+        <SlimBars resources={resources} limit={3} className="mt-1.5 pr-1" />
       </div>
-      <SlimBars resources={resources} limit={3} className="mt-1 pl-[2.875rem] pr-9" />
     </div>
   );
 }
@@ -838,7 +907,7 @@ function CarriedRow({ item, onToggle, onTransfer }) {
 const INVENTORY_BLOCKS = ['equipped', 'carried'];
 
 // `renderBlock` places each section in the rail's saved order and edit mode.
-export function InventoryTab({ player, inventory, onToggle, onTransfer, order = INVENTORY_BLOCKS, renderBlock = (id, node) => node }) {
+export function InventoryTab({ player, inventory, onToggle, onTransfer, editing = false, order = INVENTORY_BLOCKS, renderBlock = (id, node) => node }) {
   const [query, setQuery] = useState('');
   const equipped = inventory.filter(item => item.equipped);
   const carried = inventory.filter(item => !item.equipped);
@@ -853,10 +922,18 @@ export function InventoryTab({ player, inventory, onToggle, onTransfer, order = 
         <Avatar entity={player} player />
         <span className="min-w-0">
           <span className="block truncate text-sm font-semibold text-text-primary">{player?.canonicalName || 'No controlled character'}</span>
-          <span className="block text-xs text-accent/90">{player ? `Carrying ${totalCount} ${totalCount === 1 ? 'item' : 'items'}` : 'Choose one in Roleplay settings.'}</span>
+          <span className="block text-xs text-accent/90">{!player ? 'Choose one in Roleplay settings.' : totalCount ? `Carrying ${totalCount} ${totalCount === 1 ? 'item' : 'items'}` : 'Carrying nothing'}</span>
         </span>
       </div>
-      {order.map(id => <Fragment key={id}>{renderBlock(id, id === 'equipped' ? (
+      {/* Nothing carried is one message, not an empty box per section; editing the layout still shows the blocks. */}
+      {player && !inventory.length && !editing && (
+        <div className="rounded-card border border-dashed border-border-subtle px-5 py-6 text-center">
+          <span className="inline-flex h-10 w-10 items-center justify-center rounded-card bg-tint/[0.04] text-text-subtle"><Backpack aria-hidden="true" className="h-5 w-5" /></span>
+          <p className="mt-2.5 text-[0.8125rem] font-semibold text-text-primary">Nothing carried yet</p>
+          <p className="mt-1 text-xs leading-relaxed text-text-muted">What {player.canonicalName} picks up or is given in the story lands here, equipped first.</p>
+        </div>
+      )}
+      {(inventory.length > 0 || editing || !player) && order.map(id => <Fragment key={id}>{renderBlock(id, id === 'equipped' ? (
         <section>
           <SectionHead title="Equipped"><span className="text-xs text-text-subtle tabular-nums">{equipped.length}</span></SectionHead>
           {equipped.length

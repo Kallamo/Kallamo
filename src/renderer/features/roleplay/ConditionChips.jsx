@@ -4,7 +4,7 @@ import SearchableSelect from '../../components/ui/SearchableSelect';
 import { formatMinutes } from '../configuration/roleplay/ConditionsSection';
 
 /** What still ends a held condition, as the tooltip says it. */
-function heldDetail(condition) {
+export function heldDetail(condition) {
   return [
     condition.cause,
     condition.startedLabel ? `Since ${condition.startedLabel}.` : '',

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Drama, Scale } from 'lucide-react';
-import Button from './ui/Button';
+import { CalendarClock, CheckCircle2, Clock3, Drama, Loader2, MapPin, Scale, UserRound } from 'lucide-react';
+import { formatWorldDate } from '../features/worldbuild/WorldDateInput';
 import Toggle from './ui/Toggle';
 import { locationPresenceOptions, meta } from '../features/worldbuild/worldbuildConfig';
 import { ConfigSection } from '../features/configuration/ConfigParts';
@@ -273,7 +273,7 @@ export default function RoleplayModeSection({ workspaceId, api, showToast, regis
   const narrativeSummary = updating
     ? { text: 'Reading the last reply', className: 'text-status-info' }
     : pending.length
-      ? { text: `${pending.length} ${pending.length === 1 ? 'change' : 'changes'} to review`, className: 'text-status-warning' }
+      ? { text: `${pending.length} waiting`, className: 'text-status-warning' }
       : { text: 'Up to date', className: 'text-text-primary' };
 
   return (
@@ -290,24 +290,13 @@ export default function RoleplayModeSection({ workspaceId, api, showToast, regis
       >
         {enabled && config && (
           <div className="flex flex-col gap-5">
-            <div className="grid overflow-hidden rounded-card border border-border-subtle bg-surface-inset sm:grid-cols-3">
-              <StatusCell label="Playing as" value={player?.canonicalName || 'No one yet'} dot={player ? meta(player.type).dot : null} />
-              <StatusCell label="Location" value={location?.canonicalName || 'Not set'} dot={location ? meta('Locations').dot : null} divided />
-              <div className="flex min-w-0 items-center gap-2.5 border-t border-border-subtle px-4 py-3 sm:border-l sm:border-t-0">
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-xs text-text-subtle">Narrative State</span>
-                  <span className={`truncate text-sm font-semibold ${narrativeSummary.className}`}>{narrativeSummary.text}</span>
-                </span>
-                {pending.length > 0 && <Button variant="ghost" size="sm" onClick={() => onScrollTo?.('narrative-state')}>Review</Button>}
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-3.5 rounded-card border border-border-subtle bg-surface-inset px-4 py-3.5">
-              <Scale aria-hidden="true" className="h-4.5 w-4.5 shrink-0 text-text-muted" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[0.8125rem] font-semibold text-text-secondary">World rules</span>
-                <span className="block text-xs leading-relaxed text-text-subtle">{describeRules(definitions, progression, config.timeMatrix, config.skills)} They belong to the world, in Worldbuild.</span>
-              </span>
-              <Button variant="ghost" size="sm" onClick={() => window.dispatchEvent(new CustomEvent('open-worldbuild-surface', { detail: { surface: 'rules' } }))}>Open in Worldbuild</Button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusToken icon={UserRound} label="Playing as" value={player?.canonicalName || 'No one yet'} dot={player ? meta(player.type).dot : null} onClick={() => onScrollTo?.('roleplay-scene')} />
+              <StatusToken icon={MapPin} label="Location" value={location?.canonicalName || 'Not set'} dot={location ? meta('Locations').dot : null} onClick={() => onScrollTo?.('roleplay-scene')} />
+              {config.clock && config.calendar && <StatusToken icon={CalendarClock} label="Story clock" value={formatWorldDate(config.calendar, config.clock, true)} tooltip="The story's day and time. The Roleplay panel moves it." onClick={() => onScrollTo?.('roleplay-scene')} />}
+              <StatusToken icon={updating ? Loader2 : pending.length ? Clock3 : CheckCircle2} spin={updating} label="Narrative State" value={narrativeSummary.text} className={narrativeSummary.className} onClick={() => onScrollTo?.('narrative-state')} />
+              <span className="flex-1" />
+              <StatusToken icon={Scale} label="World rules" value={describeRules(definitions, progression, config.timeMatrix, config.skills)} tooltip="They belong to the world. Opens Rules in Worldbuild." onClick={() => window.dispatchEvent(new CustomEvent('open-worldbuild-surface', { detail: { surface: 'rules' } }))} />
             </div>
             <SceneBlock
               sectionRef={registerSection?.('roleplay-scene')}
@@ -366,17 +355,16 @@ function describeRules(definitions, progression, timeMatrix, skills) {
     skills?.enabled ? `${skillCount} ${skillCount === 1 ? 'skill' : 'skills'}` : 'no skills',
     `${ranges} time ${ranges === 1 ? 'range' : 'ranges'}`
   ];
-  return `${parts.join(' · ')}.`;
+  return parts.join(' · ');
 }
 
-function StatusCell({ label, value, dot, divided = false }) {
+// One fact per token: an icon, the value, and the label in its tooltip.
+function StatusToken({ icon: Icon, label, value, dot, onClick, tooltip, className = 'text-text-primary', spin = false }) {
   return (
-    <div className={`flex min-w-0 flex-col gap-0.5 px-4 py-3 ${divided ? 'border-t border-border-subtle sm:border-l sm:border-t-0' : ''}`}>
-      <span className="text-xs text-text-subtle">{label}</span>
-      <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-text-primary">
-        {dot && <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />}
-        <span className="truncate">{value}</span>
-      </span>
-    </div>
+    <button type="button" onClick={onClick} data-tooltip={tooltip || label} aria-label={`${label}: ${value}`} className="inline-flex h-8 min-w-0 max-w-full items-center gap-2 whitespace-nowrap rounded-full border border-border-subtle bg-surface-inset px-3 text-[0.8125rem] transition-colors hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
+      <Icon aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 text-text-muted ${spin ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+      {dot && <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />}
+      <span className={`truncate font-medium ${className}`}>{value}</span>
+    </button>
   );
 }

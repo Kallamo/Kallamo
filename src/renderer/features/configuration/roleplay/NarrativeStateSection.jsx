@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { AlertTriangle, BookMarked, Check, CheckCircle2, Info, Loader2, RefreshCw, Sparkles, SquarePlus } from 'lucide-react';
+import { AlertTriangle, BookMarked, Check, CheckCircle2, Coins, Info, Loader2, RefreshCw, ScanSearch, Sparkles, SquarePlus } from 'lucide-react';
+import KindChip from '../../roleplay/KindChip';
 import Button from '../../../components/ui/Button';
 import SegmentedControl from '../../../components/ui/SegmentedControl';
-import EntityCreationDialog, { describeCreationPolicy } from './EntityCreationDialog';
-import { ConfigSection, ChoiceCard, Help, formatSigned } from '../ConfigParts';
-import { describeSkillChange, entityChangeLabel, kindOf, narrativeEventLabel, startingProfileText } from '../../roleplay/changeKinds';
+import EntityCreationDialog from './EntityCreationDialog';
+import { ConfigSection, Help, formatSigned } from '../ConfigParts';
+import { describeConditionChange, describeSkillChange, entityChangeLabel, kindOf, narrativeEventLabel, startingProfileText } from '../../roleplay/changeKinds';
 import { locationSizeLabel } from '../../../../shared/location-sizes';
 import SEEDED_BY from '../../../../shared/seed-provenance.json';
 
@@ -15,6 +16,19 @@ const POLICIES = [
 ];
 const GROUP_ORDER = ['entity', 'narrative', 'scene', 'inventory', 'resource', 'progress', 'skill'];
 const RECENT_STEP = 5;
+const TOKEN = 'inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full border border-border-subtle bg-surface-hover/25 px-2';
+
+// Each kind present gets its own icon; All stays first.
+function KindFilter({ kinds, items, value, onChange, label }) {
+  return (
+    <div className="custom-scrollbar min-w-0 max-w-full overflow-x-auto">
+      <SegmentedControl label={label} value={kinds.includes(value) ? value : 'all'} onChange={onChange} className="!flex-nowrap" options={[
+        { value: 'all', label: 'All', count: items.length },
+        ...kinds.map(kind => ({ value: kind, label: '', icon: kindOf(kind).icon, tooltip: kindOf(kind).group, count: items.filter(item => item.kind === kind).length }))
+      ]} />
+    </div>
+  );
+}
 
 /**
  * What the AI writes down after each reply, and what still needs the user. Problems come
@@ -27,6 +41,8 @@ export default function NarrativeStateSection({
   const [recentLimit, setRecentLimit] = useState(RECENT_STEP);
   const [creationOpen, setCreationOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [waitingKind, setWaitingKind] = useState('all');
+  const [recentKind, setRecentKind] = useState('all');
   const pendingCount = pending.length;
   const status = updating
     ? { label: 'Reading the last reply', icon: Loader2, className: 'bg-status-info/12 text-status-info', spin: true }
@@ -34,7 +50,10 @@ export default function NarrativeStateSection({
       ? { label: `${pendingCount} to review`, className: 'bg-status-warning/12 text-status-warning' }
       : { label: 'Up to date', icon: CheckCircle2, className: 'bg-tint/[0.06] text-text-secondary' };
   const StatusIcon = status.icon;
-  const groups = GROUP_ORDER.map(kind => ({ kind, items: pending.filter(item => item.kind === kind) })).filter(group => group.items.length);
+  const kindsIn = items => [...GROUP_ORDER, 'condition', 'time'].filter(kind => items.some(item => item.kind === kind));
+  const pendingKinds = kindsIn(pending);
+  const recentKinds = kindsIn(recent);
+  const shownRecent = recent.filter(item => recentKind === 'all' || item.kind === recentKind);
   const totals = metrics.reduce((sum, metric) => ({
     turns: sum.turns + 1,
     deep: sum.deep + (metric.deepAnalysis ? 1 : 0),
@@ -52,7 +71,7 @@ export default function NarrativeStateSection({
       sectionRef={sectionRef}
       icon={BookMarked}
       title="Narrative State"
-      description="After each reply, the AI writes down what changed in the story: where people are, what they learned, what they carry. That record is what it remembers on the next turn."
+      description="After each reply the AI writes down what changed. That record is what it remembers next turn."
       status={(
         <span className={`inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold ${status.className}`}>
           {StatusIcon && <StatusIcon aria-hidden="true" className={`h-3.5 w-3.5 ${status.spin ? 'animate-spin motion-reduce:animate-none' : ''}`} />}
@@ -60,120 +79,101 @@ export default function NarrativeStateSection({
         </span>
       )}
     >
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-5">
         {problems.length > 0 && (
-          <div className="-mt-1 flex flex-col gap-2">
+          <div className="-mt-1 divide-y divide-status-warning/15 overflow-hidden rounded-card border border-status-warning/30 bg-status-warning/[0.04]">
             {problems.map(problem => (
-              <div key={problem.key} className={`flex flex-wrap items-center gap-3 rounded-card border px-3.5 py-3 ${problem.tone === 'warning' ? 'border-status-warning/30 bg-status-warning/[0.05]' : 'border-status-info/25 bg-status-info/[0.05]'}`}>
+              <div key={problem.key} className="flex flex-wrap items-center gap-3 px-3.5 py-2.5 sm:flex-nowrap">
                 {problem.tone === 'warning'
-                  ? <AlertTriangle aria-hidden="true" className="h-4.5 w-4.5 shrink-0 text-status-warning" />
-                  : <Info aria-hidden="true" className="h-4.5 w-4.5 shrink-0 text-status-info" />}
-                <div className="min-w-0 flex-1">
-                  <span className="block text-[0.8125rem] font-semibold text-text-primary">{problem.title}</span>
-                  <span className="block text-xs leading-relaxed text-text-muted">{problem.detail}</span>
-                </div>
-                <Button variant="ghost" size="sm" icon={problem.tone === 'warning' ? RefreshCw : null} onClick={problem.onFix}>{problem.action}</Button>
+                  ? <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-status-warning" />
+                  : <Info aria-hidden="true" className="h-4 w-4 shrink-0 text-status-info" />}
+                <span className="min-w-0 flex-1 text-[0.8125rem] leading-relaxed">
+                  <span className="font-semibold text-text-primary">{problem.title}</span>
+                  {problem.detail && <span className="text-text-muted"> {problem.detail}</span>}
+                </span>
+                <Button variant="ghost" size="sm" className="shrink-0 whitespace-nowrap" icon={problem.tone === 'warning' ? RefreshCw : null} onClick={problem.onFix}>{problem.action}</Button>
               </div>
             ))}
           </div>
         )}
 
-        <div>
-          <h3 className="text-sm font-semibold text-text-primary">How AI changes are applied</h3>
-          <div role="radiogroup" aria-label="How AI changes are applied" className="mt-3 grid gap-2.5 md:grid-cols-3">
-            {POLICIES.map(option => (
-              <ChoiceCard key={option.value} name="narrative-policy" selected={policy === option.value} onSelect={() => onPolicy(option.value)} title={option.title} description={option.description} />
-            ))}
+        <div className="flex flex-col gap-2">
+          {/* Only what is set here: each Rules exception and the creation policy live in their own place. */}
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-card border border-border-subtle bg-tint/[0.025] px-3 py-2.5">
+            <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[0.8125rem] font-semibold text-text-secondary"><Sparkles aria-hidden="true" className="h-4 w-4 text-text-muted" />The AI</span>
+            <SegmentedControl label="How AI changes are applied" value={policy} onChange={onPolicy} className="!flex-nowrap" options={POLICIES.map(option => ({ value: option.value, label: option.title === 'Review everything' ? 'Review' : option.title, tooltip: option.description }))} />
+            <span className="min-w-0 flex-1" />
+            <Button variant="ghost" size="sm" icon={SquarePlus} className="shrink-0 whitespace-nowrap" onClick={() => setCreationOpen(true)}>What it may create</Button>
           </div>
-          <Help className="mt-2">Resources and Progression can each follow their own rule, set in Worldbuild, Rules.</Help>
-          <div className="mt-4 flex flex-wrap items-center gap-3.5 rounded-card border border-border-subtle bg-surface-inset px-4 py-3.5">
-            <SquarePlus aria-hidden="true" className="h-4.5 w-4.5 shrink-0 text-text-muted" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-[0.8125rem] font-semibold text-text-secondary">What the AI may create</span>
-              <span className="block text-xs leading-relaxed text-text-subtle">{policy === 'manual' ? 'Nothing while changes are Manual.' : describeCreationPolicy(creation, policy)}</span>
-            </span>
-            <Button variant="ghost" size="sm" onClick={() => setCreationOpen(true)}>Choose</Button>
-          </div>
+          <Help>
+            {policy === 'manual'
+              ? 'Only you change the record, on the sheets and in the chat panel. Rules exceptions are paused.'
+              : policy === 'review' ? 'Review: every AI change waits here.' : 'Automatic: clear changes apply at once; unclear ones wait here.'}
+          </Help>
         </div>
         {creationOpen && <EntityCreationDialog value={creation} updatePolicy={policy} onSave={onCreation} onClose={() => setCreationOpen(false)} />}
 
         <div>
-          <div className="mb-3 flex flex-wrap items-center gap-2.5">
-            <h3 className="text-sm font-semibold text-text-primary">Waiting for you</h3>
-            <span className="flex-1 text-xs tabular-nums text-text-subtle">{pendingCount ? `${pendingCount} ${pendingCount === 1 ? 'change' : 'changes'}` : ''}</span>
+          <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
+            <h3 className="whitespace-nowrap text-sm font-semibold text-text-primary">Waiting for you</h3>
+            {pendingKinds.length > 1 && <KindFilter kinds={pendingKinds} items={pending} value={waitingKind} onChange={setWaitingKind} label="Show waiting changes" />}
+            <span className="flex-1" />
             {pendingCount > 1 && (
-              <>
+              <span className="flex shrink-0 gap-1.5">
                 <Button variant="subtle" size="sm" disabled={bulkBusy} onClick={() => resolveAll('rejected')}>Reject all</Button>
                 <Button variant="ghost" size="sm" loading={bulkBusy} onClick={() => resolveAll('approved')}>Approve all</Button>
-              </>
+              </span>
             )}
           </div>
           {pendingCount ? (
-            <div className="overflow-hidden rounded-card border border-border-subtle bg-surface-inset">
-              {groups.map((group, groupIndex) => (
-                <div key={group.kind}>
-                  <div className={`flex items-center gap-2 bg-tint/[0.025] px-3.5 py-2 text-xs font-semibold text-text-muted ${groupIndex ? 'border-t border-border-subtle' : ''}`}>
-                    <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${kindOf(group.kind).dot}`} />
-                    {kindOf(group.kind).group}
-                    <span className="font-medium tabular-nums text-text-subtle">{group.items.length}</span>
-                  </div>
-                  {group.items.map(item => <PendingItem key={`${item.kind}:${item.id}`} item={item} names={names} onResolve={onResolve} />)}
-                </div>
-              ))}
+            <div className="overflow-hidden rounded-card border border-border-subtle bg-surface-inset [&>*:first-child]:border-t-0">
+              {pending.filter(item => waitingKind === 'all' || item.kind === waitingKind).map(item => <PendingItem key={`${item.kind}:${item.id}`} item={item} names={names} onResolve={onResolve} />)}
             </div>
           ) : (
-            <p className="flex items-center gap-2 rounded-card border border-dashed border-border-subtle px-4 py-4 text-[0.8125rem] text-text-muted">
+            <p className="flex items-center gap-2 rounded-card border border-dashed border-border-subtle px-4 py-3 text-[0.8125rem] text-text-muted">
               <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-text-subtle" />
-              Nothing to review. Changes the AI isn't sure about will show up here.
+              {totals.turns || recent.length ? 'Nothing waits for you. New AI changes show up here.' : 'The record starts with the first reply in a roleplay chat.'}
             </p>
           )}
         </div>
 
         {recent.length > 0 && (
           <div>
-            <div className="mb-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-              <h3 className="text-sm font-semibold text-text-primary">Recent changes</h3>
-              <Help>Already in the record. The Roleplay panel in the chat shows them turn by turn.</Help>
+            <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
+              <h3 className="whitespace-nowrap text-sm font-semibold text-text-primary">Recent changes</h3>
+              {recentKinds.length > 1 && <KindFilter kinds={recentKinds} items={recent} value={recentKind} onChange={setRecentKind} label="Show recent changes" />}
             </div>
             <div className="divide-y divide-border-subtle overflow-hidden rounded-card border border-border-subtle bg-surface-inset">
-              {recent.slice(0, recentLimit).map(item => {
+              {shownRecent.slice(0, recentLimit).map(item => {
                 const view = describeChange(item, names);
                 return (
-                  <div key={`${item.kind}:${item.id}`} className="flex items-center gap-3 px-3.5 py-2.5">
-                    <span className={`inline-flex h-5.5 shrink-0 items-center rounded-md px-2 text-xs font-semibold ${kindOf(item.kind).chip}`}>{view.label}</span>
-                    <span className="min-w-0 flex-1 truncate text-[0.8125rem] text-text-secondary" data-tooltip={view.title.length > 90 ? view.title : undefined}>{view.title}</span>
-                    {view.who && <span className="max-w-[12.5rem] shrink-0 truncate text-xs text-text-subtle">{view.who}</span>}
+                  <div key={`${item.kind}:${item.id}`} className={`flex items-center gap-3 px-3.5 py-2.5 ${item.status === 'rejected' ? 'opacity-55' : ''}`}>
+                    <KindChip kind={item.kind} label={view.label} className="max-w-[10rem]" />
+                    <span className={`min-w-0 flex-1 truncate text-[0.8125rem] text-text-secondary ${item.status === 'rejected' ? 'line-through' : ''}`} data-tooltip={view.title.length > 90 ? view.title : undefined}>{view.title}</span>
+                    {view.who && <span className="hidden max-w-[12.5rem] shrink-0 truncate text-xs text-text-subtle sm:block">{view.who}</span>}
                   </div>
                 );
               })}
-              {recent.length > recentLimit && (
+              {shownRecent.length > recentLimit && (
                 <div className="flex justify-center p-1.5">
-                  <Button variant="subtle" size="sm" onClick={() => setRecentLimit(limit => limit + RECENT_STEP)}>Show {Math.min(RECENT_STEP, recent.length - recentLimit)} more</Button>
+                  <Button variant="subtle" size="sm" onClick={() => setRecentLimit(limit => limit + RECENT_STEP)}>Show {Math.min(RECENT_STEP, shownRecent.length - recentLimit)} more</Button>
                 </div>
               )}
             </div>
+            <Help className="mt-2">Already in the record. The Roleplay panel in the chat shows them turn by turn.</Help>
           </div>
         )}
 
-        <div className="grid gap-6 border-t border-border-subtle pt-5 md:grid-cols-2">
-          <div>
-            <h3 className="text-sm font-semibold text-text-primary">Tidy the record</h3>
-            <Help className="mb-3 mt-1">Finds statements stored twice and passing scene detail kept as lasting fact. You see the list before anything changes.</Help>
-            <Button variant="ghost" size="sm" icon={Sparkles} loading={tidyBusy} onClick={onTidy}>Check records</Button>
-          </div>
-          <div>
-            <h3 className="text-sm font-semibold text-text-primary">Cost</h3>
-            {totals.turns ? (
-              <>
-                <Help className="mb-2.5 mt-1">The last {totals.turns} {totals.turns === 1 ? 'turn' : 'turns'}.</Help>
-                <dl className="flex flex-col gap-1.5 text-[0.8125rem] tabular-nums">
-                  <div className="flex justify-between"><dt className="text-text-muted">Per turn, on average</dt><dd className="font-semibold text-text-primary">{compactTokens(totals.tokens / totals.turns)} tokens</dd></div>
-                  <div className="flex justify-between"><dt className="text-text-muted">In total</dt><dd className="text-text-secondary">{compactTokens(totals.tokens)} tokens</dd></div>
-                  <div className="flex justify-between"><dt className="text-text-muted">Read in depth</dt><dd className="text-text-secondary">{totals.deep} of {totals.turns} turns</dd></div>
-                </dl>
-              </>
-            ) : <Help className="mt-1">No turn has been read yet.</Help>}
-          </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-4">
+          <Button variant="ghost" size="sm" icon={Sparkles} loading={tidyBusy} onClick={onTidy} data-tooltip="Finds statements stored twice and passing scene detail kept as lasting fact. You see the list before anything changes.">Tidy the record</Button>
+          <span className="flex-1" />
+          {totals.turns ? (
+            <span className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-text-muted">
+              <span className={TOKEN} data-tooltip={`Average over the last ${totals.turns} ${totals.turns === 1 ? 'turn' : 'turns'}`}><Coins aria-hidden="true" className="h-3 w-3" />{compactTokens(totals.tokens / totals.turns)} per turn</span>
+              <span className={TOKEN}>{compactTokens(totals.tokens)} in total</span>
+              <span className={TOKEN}><ScanSearch aria-hidden="true" className="h-3 w-3" />{totals.deep} of {totals.turns} read in depth</span>
+            </span>
+          ) : <span className="text-xs text-text-subtle">No turn read yet.</span>}
         </div>
       </div>
     </ConfigSection>
@@ -191,7 +191,7 @@ function PendingItem({ item, names, onResolve }) {
   };
   return (
     <div className="flex flex-wrap items-start gap-3.5 border-t border-border-subtle p-3.5 sm:flex-nowrap">
-      <span className={`mt-px inline-flex h-5.5 shrink-0 items-center rounded-md px-2 text-xs font-semibold ${kindOf(item.kind).chip}`}>{view.label}</span>
+      <KindChip kind={item.kind} label={view.label} className="mt-px max-w-[10rem]" />
       <div className="min-w-0 flex-1">
         <p className={`text-[0.8125rem] leading-relaxed text-text-primary ${item.kind === 'narrative' ? 'font-medium' : 'font-semibold'}`}>{view.title}</p>
         {view.detail && <p className="mt-0.5 text-xs leading-relaxed text-text-muted">{view.detail}</p>}
@@ -269,7 +269,8 @@ export function describeChange(item, names) {
     const title = !to && !from && patch.equipped !== undefined
       ? `${itemName} ${patch.equipped ? 'equipped' : 'put away'} by ${name(patch.holderId)}`
       : `${quantity}${itemName}${from ? ` from ${from}` : ''}${to ? ` to ${to}` : ' removed'}`;
-    return { label: 'Item', title };
+    const label = !to && !from && patch.equipped !== undefined ? (patch.equipped ? 'Equipped' : 'Put away') : to && from ? 'Handed over' : to ? 'Gained' : 'Removed';
+    return { label, title };
   }
   if (item.kind === 'resource') {
     const delta = item.delta ?? item.nextValue - item.previousValue;
@@ -295,6 +296,7 @@ export function describeChange(item, names) {
   if (item.kind === 'skill') {
     return { label: item.skillName, title: describeSkillChange(item, name(item.entityId)), detail: item.reason || '' };
   }
+  if (item.kind === 'condition') return { label: item.conditionName || 'Condition', title: describeConditionChange(item, name(item.entityId)), detail: item.reason || '' };
   return { label: 'Change', title: 'The record changed.' };
 }
 
