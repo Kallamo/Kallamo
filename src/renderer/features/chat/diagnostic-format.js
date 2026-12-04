@@ -57,14 +57,23 @@ const SCENE_REJECTIONS = {
   'invalid-change': () => 'the scene change could not apply'
 };
 
-// ", a local move: 10 to 15 minutes". The ceiling only shows when the move was all the turn did.
+const TRAVEL_STEP_PHRASE = {
+  'inside-place': 'a move inside a place',
+  'between-places': 'a move between places',
+  'across-area': 'a move across an area',
+  'between-areas': 'a move between areas',
+  'between-regions': 'a move between regions'
+};
+
+// ", a move between places: 5 to 20 minutes". The ceiling only shows when the move was all the turn did.
 const describeTravelBand = travel => {
-  if (!travel?.category) return '';
+  const phrase = TRAVEL_STEP_PHRASE[travel?.step];
+  if (!phrase) return '';
   const minutes = count => `${count} minute${count === 1 ? '' : 's'}`;
   const band = travel.ceilingMinutes
     ? `${travel.floorMinutes} to ${minutes(travel.ceilingMinutes)}`
     : `at least ${minutes(travel.floorMinutes)}`;
-  return `, a ${travel.category} move: ${band}`;
+  return `, ${phrase}${travel.wayId ? ' another way' : ''}: ${band}`;
 };
 
 // One line on where the scene ended up, readable enough to pass along without the story.

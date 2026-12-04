@@ -10,7 +10,7 @@ import {
   loadLocationChain,
   locationSizesOf,
   proposeLocationParent,
-  travelCategory,
+  travelStep,
   type LocationLink,
   type LocationSizes
 } from '../../src/main/features/worldbuild/location-graph';
@@ -125,51 +125,57 @@ describe('reachability', () => {
   });
 });
 
-describe('travel category', () => {
+describe('travel step', () => {
   test('a direct link decides before sizes', () => {
-    expect(travelCategory('cellar', 'tavern', LINKS, SIZES)).toBe('micro');
-    expect(travelCategory('tavern', 'pier', [...LINKS, { fromId: 'tavern', toId: 'pier', relType: 'adjacent_to' }], SIZES)).toBe('local');
+    expect(travelStep('cellar', 'tavern', LINKS, SIZES)).toBe('inside-place');
+    expect(travelStep('tavern', 'pier', [...LINKS, { fromId: 'tavern', toId: 'pier', relType: 'adjacent_to' }], SIZES)).toBe('between-places');
   });
 
-  test('the smallest shared container sets the band', () => {
-    expect(travelCategory('cellar-shelf', 'tavern', LINKS, SIZES)).toBe('micro');
-    expect(travelCategory('tavern', 'forge', LINKS, SIZES)).toBe('local');
-    expect(travelCategory('tavern', 'pier', LINKS, SIZES)).toBe('transit');
-    expect(travelCategory('tavern', 'other-city', LINKS, SIZES)).toBe('macro');
+  test('the smallest shared container sets the step', () => {
+    expect(travelStep('cellar-shelf', 'tavern', LINKS, SIZES)).toBe('inside-place');
+    expect(travelStep('tavern', 'forge', LINKS, SIZES)).toBe('between-places');
+    expect(travelStep('tavern', 'pier', LINKS, SIZES)).toBe('across-area');
+    expect(travelStep('tavern', 'other-city', LINKS, SIZES)).toBe('between-areas');
+    expect(travelStep('tavern', 'rival-city', LINKS, SIZES)).toBe('between-regions');
+  });
+
+  test('two locations nothing holds in common are between regions', () => {
+    const sizes: LocationSizes = new Map([['north-inn', 'place'], ['south-inn', 'place']]);
+    expect(travelStep('north-inn', 'south-inn', [], sizes)).toBe('between-regions');
   });
 
   test('rooms of one place are a short walk, rooms of different places never are', () => {
     const links = [...LINKS, inside('kitchen', 'tavern'), inside('stable', 'tavern'), inside('anvil-room', 'forge')];
     const sizes: LocationSizes = new Map([...SIZES, ['kitchen', 'spot'], ['stable', 'spot'], ['anvil-room', 'spot']]);
 
-    expect(travelCategory('kitchen', 'stable', links, sizes)).toBe('micro');
-    expect(travelCategory('kitchen', 'anvil-room', links, sizes)).toBe('local');
-    expect(travelCategory('kitchen', 'pier', links, sizes)).toBe('transit');
+    expect(travelStep('kitchen', 'stable', links, sizes)).toBe('inside-place');
+    expect(travelStep('kitchen', 'anvil-room', links, sizes)).toBe('between-places');
+    expect(travelStep('kitchen', 'pier', links, sizes)).toBe('across-area');
   });
 
   test('a link beside the hierarchy can shorten a trip but never lengthen one', () => {
     const links = [...LINKS, inside('kitchen', 'tavern'), inside('stable', 'tavern'), { fromId: 'kitchen', toId: 'stable', relType: 'connected_to' }];
     const sizes: LocationSizes = new Map([...SIZES, ['kitchen', 'spot'], ['stable', 'spot']]);
 
-    expect(travelCategory('kitchen', 'stable', links, sizes)).toBe('micro');
-    expect(travelCategory('tavern', 'other-city', [...LINKS, { fromId: 'tavern', toId: 'other-city', relType: 'connected_to' }], SIZES)).toBe('local');
+    expect(travelStep('kitchen', 'stable', links, sizes)).toBe('inside-place');
+    expect(travelStep('tavern', 'other-city', [...LINKS, { fromId: 'tavern', toId: 'other-city', relType: 'connected_to' }], SIZES)).toBe('between-places');
   });
 
-  test('an unsized place takes its size from what it holds and what holds it', () => {
+  test('a container with no size takes one from what it holds; an end with no size leaves the trip to the narrator', () => {
     const links = [...LINKS, inside('house', 'district'), inside('hall', 'house'), inside('attic', 'house')];
     const sizes: LocationSizes = new Map([...SIZES, ['hall', 'spot'], ['attic', 'spot']]);
 
-    expect(travelCategory('hall', 'attic', links, sizes)).toBe('micro');
-    expect(travelCategory('hall', 'forge', links, sizes)).toBe('local');
-    // Nothing sized inside: what holds it says it is smaller than the area around it.
+    expect(travelStep('hall', 'attic', links, sizes)).toBe('inside-place');
+    expect(travelStep('hall', 'forge', links, sizes)).toBe('between-places');
     const bare = [...LINKS, inside('shed', 'district'), inside('loft', 'district')];
-    expect(travelCategory('shed', 'loft', bare, SIZES)).toBe('local');
+    expect(travelStep('shed', 'loft', bare, SIZES)).toBeNull();
+    expect(travelStep('shed', 'tavern', bare, SIZES)).toBeNull();
   });
 
-  test('without sizes anything not directly linked stays transit', () => {
-    expect(travelCategory('tavern', 'forge', LINKS)).toBe('transit');
-    expect(travelCategory('tavern', 'tavern', LINKS, SIZES)).toBeNull();
-    expect(travelCategory(null, 'tavern', LINKS, SIZES)).toBeNull();
+  test('without sizes, or without a move, there is no step', () => {
+    expect(travelStep('tavern', 'forge', LINKS)).toBeNull();
+    expect(travelStep('tavern', 'tavern', LINKS, SIZES)).toBeNull();
+    expect(travelStep(null, 'tavern', LINKS, SIZES)).toBeNull();
   });
 });
 

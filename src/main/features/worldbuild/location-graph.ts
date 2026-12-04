@@ -19,7 +19,9 @@ export interface LocationChainNode {
 }
 
 export type LocationSizes = Map<string, LocationSize | null>;
-export type TravelCategory = 'micro' | 'local' | 'transit' | 'macro';
+/** A move between two locations, by what both sit in. Shortest first; each has its own range in Rules. */
+export type TravelStep = 'inside-place' | 'between-places' | 'across-area' | 'between-areas' | 'between-regions';
+export const TRAVEL_STEPS: readonly TravelStep[] = ['inside-place', 'between-places', 'across-area', 'between-areas', 'between-regions'];
 
 // A containment chain longer than this is a cycle or a data error, never a real world.
 const CHAIN_LIMIT = 16;
@@ -145,7 +147,6 @@ function regionClimbDepth(originId: string, parents: Map<string, string[]>, size
 }
 
 const SIZE_BY_RANK: Array<LocationSize | null> = [null, 'spot', 'place', 'area', 'region'];
-const TRAVEL_ORDER: TravelCategory[] = ['micro', 'local', 'transit', 'macro'];
 
 /**
  * Sizes with the unsized filled in from their neighbours: one step above the largest sized thing
@@ -173,42 +174,45 @@ export function inferLocationSizes(links: LocationLink[], sizes: LocationSizes):
 }
 
 /**
- * The smallest container both ends share sets the band. Directly inside the other is micro; a road,
- * door or portal between them can shorten the trip to local, never lengthen it. null without a move.
+ * Which Time costs step a move is; null when either end has no size, and the narrator judges it.
+ * A road, door or portal between the ends shortens the trip to between places at most.
  */
-export function travelCategory(
+export function travelStep(
   startId: string | null | undefined,
   endId: string | null | undefined,
   links: LocationLink[],
   givenSizes: LocationSizes = new Map()
-): TravelCategory | null {
+): TravelStep | null {
   if (!startId || !endId || startId === endId) return null;
+  if (!givenSizes.get(startId) || !givenSizes.get(endId)) return null;
   const direct = links.filter(link =>
     (link.fromId === startId && link.toId === endId) || (link.fromId === endId && link.toId === startId));
-  if (direct.some(link => link.relType === 'inside')) return 'micro';
-  const byHierarchy = hierarchyCategory(startId, endId, links, inferLocationSizes(links, givenSizes));
-  if (!direct.length) return byHierarchy;
-  return TRAVEL_ORDER[Math.min(TRAVEL_ORDER.indexOf(byHierarchy), TRAVEL_ORDER.indexOf('local'))];
+  if (direct.some(link => link.relType === 'inside')) return 'inside-place';
+  const byHierarchy = hierarchyStep(startId, endId, links, inferLocationSizes(links, givenSizes));
+  if (!byHierarchy || !direct.length) return byHierarchy;
+  return TRAVEL_STEPS[Math.min(TRAVEL_STEPS.indexOf(byHierarchy), TRAVEL_STEPS.indexOf('between-places'))];
 }
 
-function hierarchyCategory(startId: string, endId: string, links: LocationLink[], sizes: LocationSizes): TravelCategory {
+function hierarchyStep(startId: string, endId: string, links: LocationLink[], sizes: LocationSizes): TravelStep | null {
   const { parents } = buildGraph(links);
   const startChain = containerChain(startId, parents);
   const endChain = containerChain(endId, parents);
   const endSet = new Set(endChain);
   const shared = startChain.find(id => endSet.has(id));
-  if (!shared) return 'transit';
-
+  // Nothing holds both: they sit in different corners of the world.
+  if (!shared) return 'between-regions';
   const sharedSize = sizes.get(shared) ?? null;
-  if (sharedSize === 'place' || sharedSize === 'spot') return 'micro';
-  const nearestArea = (chain: string[]) => chain.slice(0, chain.indexOf(shared) + 1).find(id => sizes.get(id) === 'area');
-  if (sharedSize === 'area') return nearestArea(startChain) === nearestArea(endChain) ? 'local' : 'transit';
+  if (sharedSize === 'place' || sharedSize === 'spot') return 'inside-place';
+  // The nearest container of a size on each side, up to and including the shared one.
+  const nearest = (chain: string[], size: LocationSize) => chain.slice(0, chain.indexOf(shared) + 1).find(id => sizes.get(id) === size);
+  if (sharedSize === 'area') return nearest(startChain, 'area') === nearest(endChain, 'area') ? 'between-places' : 'across-area';
   if (sharedSize === 'region') {
-    const startArea = nearestArea(startChain);
-    const endArea = nearestArea(endChain);
-    return startArea && endArea && startArea !== endArea ? 'macro' : 'transit';
+    const startRegion = nearest(startChain, 'region');
+    const endRegion = nearest(endChain, 'region');
+    if (startRegion && endRegion && startRegion !== endRegion) return 'between-regions';
+    return 'between-areas';
   }
-  return 'transit';
+  return null;
 }
 
 /**

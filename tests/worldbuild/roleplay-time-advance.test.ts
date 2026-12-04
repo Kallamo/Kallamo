@@ -280,7 +280,7 @@ describe('Roleplay time advance', () => {
     });
 
     test('keeps the turn short when the cited excerpt holds no amount to check', () => {
-      const line = 'Vou bater o papo com nossos companheiros lá embaixo, não vai demorar muito.';
+      const line = "I'll go chat with our companions downstairs, it won't take long.";
       const resolved = cite(line, { excerpt: line, amount: 1, unit: 'hours', asserts: 'now' });
 
       expect(resolved.check).toMatchObject({ verified: true, amountChecked: false });
@@ -324,9 +324,10 @@ describe('Roleplay time advance', () => {
 
   test('moves the campaign clock by the floor it applied', () => {
     const before = calendarService.getRoleplayClock(db, WORKSPACE);
-    frame('turn-clock', null, calendarService.matrixMinimumMinutes(matrix(), 'transit'));
+    const floor = calendarService.matrixMinimumMinutes(matrix(), 'transit');
+    frame('turn-clock', null, floor);
     const after = calendarService.getRoleplayClock(db, WORKSPACE);
 
-    expect(after.hour * 60 + after.minute).toBe(before.hour * 60 + before.minute + 30);
+    expect(after.hour * 60 + after.minute).toBe(before.hour * 60 + before.minute + floor);
   });
 });

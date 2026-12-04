@@ -42,41 +42,93 @@ function buildDefaultTimeMatrix(hoursPerDay = DEFAULT_CALENDAR.hoursPerDay) {
     categories: [
       {
         id: 'micro',
-        name: 'Micro',
+        name: 'Instant',
         minimumMinutes: 1,
         maximumMinutes: 5,
         guidance: 'Dialogue lines, combat rounds, lockpicking, and quick visual scans.'
       },
       {
         id: 'local',
-        name: 'Local',
-        minimumMinutes: 10,
-        maximumMinutes: 15,
-        guidance: 'Walking within the same district, patching wounds, and careful room inspections.'
+        name: 'Brief',
+        minimumMinutes: 5,
+        maximumMinutes: 20,
+        guidance: 'Patching wounds, careful room inspections, a short search, and a quick meal.'
       },
       {
         id: 'transit',
-        name: 'Transit',
-        minimumMinutes: 30,
-        maximumMinutes: 60,
-        guidance: 'Cross-district travel, heavy crowds, minor gear repairs, and setting camp.'
+        name: 'Short',
+        minimumMinutes: 20,
+        maximumMinutes: 90,
+        guidance: 'Pushing through heavy crowds, minor gear repairs, setting camp, and a sit-down meal.'
       },
       {
         id: 'macro',
-        name: 'Macro',
-        minimumMinutes: 60,
+        name: 'Long',
+        minimumMinutes: 90,
         maximumMinutes: 480,
-        guidance: 'Blacksmithing, deep study, resting, and inter-city travel. Use explicit narrative duration whenever available.'
+        guidance: 'Blacksmithing, deep study, a long rest, and a day of work. Use explicit narrative duration whenever available.'
       },
       {
         id: 'timeskip',
         name: 'Timeskip',
         minimumMinutes: minutesPerDay,
         maximumMinutes: minutesPerDay * 365,
-        guidance: 'Downtime, long recovery, waiting, long-distance travel, and other transitions spanning days, months, or years. A skip longer than a week has to be stated in the narrative or by the player.'
+        guidance: 'Downtime, long recovery, waiting, and other transitions spanning days, months, or years. A skip longer than a week has to be stated in the narrative or by the player.'
       }
-    ]
+    ],
+    travel: defaultTravel(minutesPerDay)
   };
+}
+
+// A move between locations, by what both ends sit in. Each step may list other ways to travel
+// (a horse, a car, a spell) with their own range; the turn says when one was used.
+const TRAVEL_STEP_IDS = ['inside-place', 'between-places', 'across-area', 'between-areas', 'between-regions'];
+
+function defaultTravel(minutesPerDay) {
+  const ranges = {
+    'inside-place': [1, 3],
+    'between-places': [5, 20],
+    'across-area': [20, 60],
+    'between-areas': [90, 480],
+    'between-regions': [minutesPerDay, minutesPerDay * 14]
+  };
+  return TRAVEL_STEP_IDS.map(id => ({ id, minimumMinutes: ranges[id][0], maximumMinutes: ranges[id][1], ways: [] }));
+}
+
+function normalizeTravel(source, minutesPerDay) {
+  const defaults = new Map(defaultTravel(minutesPerDay).map(step => [step.id, step]));
+  const given = Array.isArray(source) ? source : [];
+  return TRAVEL_STEP_IDS.map(id => {
+    const step = given.find(candidate => candidate?.id === id);
+    const fallback = defaults.get(id);
+    const minimumMinutes = positiveInteger(step?.minimumMinutes, fallback.minimumMinutes);
+    const ways = (Array.isArray(step?.ways) ? step.ways : [])
+      .map((way, index) => {
+        const wayMinimum = positiveInteger(way?.minimumMinutes, minimumMinutes);
+        return {
+          id: String(way?.id || `way-${index + 1}`).trim(),
+          when: String(way?.when || '').trim(),
+          minimumMinutes: wayMinimum,
+          maximumMinutes: Math.max(wayMinimum, positiveInteger(way?.maximumMinutes, wayMinimum))
+        };
+      })
+      .filter(way => way.when);
+    return {
+      id,
+      minimumMinutes,
+      maximumMinutes: Math.max(minimumMinutes, positiveInteger(step?.maximumMinutes, fallback.maximumMinutes)),
+      ways
+    };
+  });
+}
+
+/** The range a move costs: the way the turn used, when the step lists it, else the step's own. */
+function travelRange(matrix, stepId, wayId = null) {
+  const step = (Array.isArray(matrix?.travel) ? matrix.travel : []).find(candidate => candidate?.id === stepId);
+  if (!step) return null;
+  const way = wayId ? (step.ways || []).find(candidate => candidate.id === wayId) : null;
+  const source = way || step;
+  return { minimumMinutes: Math.max(0, integer(source.minimumMinutes)), maximumMinutes: Math.max(0, integer(source.maximumMinutes)), wayId: way ? way.id : null };
 }
 
 const DEFAULT_TIME_MATRIX = Object.freeze(buildDefaultTimeMatrix());
@@ -167,6 +219,20 @@ function normalizeCalendar(input) {
   };
 }
 
+// Defaults from before travel steps, which also counted journeys. A world that never edited them
+// takes the current text, or a move would count twice.
+const RETIRED_GUIDANCE = new Map([
+  ['local', 'Walking within the same district, patching wounds, and careful room inspections.'],
+  ['transit', 'Cross-district travel, heavy crowds, minor gear repairs, and setting camp.'],
+  ['macro', 'Blacksmithing, deep study, resting, and inter-city travel. Use explicit narrative duration whenever available.'],
+  ['timeskip', 'Downtime, long recovery, waiting, long-distance travel, and other transitions spanning days, months, or years. A skip longer than a week has to be stated in the narrative or by the player.']
+]);
+
+// The first defaults left gaps and an overlap between ranges. A category still on them takes the
+// current one; a name or range the writer changed stays.
+const RETIRED_NAMES = new Map([['micro', 'Micro'], ['local', 'Local'], ['transit', 'Transit'], ['macro', 'Macro']]);
+const RETIRED_RANGES = new Map([['local', [10, 15]], ['transit', [30, 60]], ['macro', [60, 480]]]);
+
 function normalizeTimeMatrix(input, hoursPerDay = DEFAULT_CALENDAR.hoursPerDay) {
   const source = parseObject(input, {});
   const defaults = new Map(buildDefaultTimeMatrix(hoursPerDay).categories.map(category => [category.id, category]));
@@ -175,16 +241,26 @@ function normalizeTimeMatrix(input, hoursPerDay = DEFAULT_CALENDAR.hoursPerDay) 
       ? source.categories.find(candidate => candidate?.id === id)
       : null;
     const fallback = defaults.get(id);
-    const minimumMinutes = positiveInteger(category?.minimumMinutes, fallback.minimumMinutes);
+    const retiredRange = RETIRED_RANGES.get(id);
+    const onRetiredRange = Boolean(retiredRange)
+      && Number(category?.minimumMinutes) === retiredRange[0]
+      && Number(category?.maximumMinutes) === retiredRange[1];
+    const minimumMinutes = onRetiredRange ? fallback.minimumMinutes : positiveInteger(category?.minimumMinutes, fallback.minimumMinutes);
+    const name = String(category?.name || '').trim();
     return {
       id,
-      name: String(category?.name || fallback.name).trim() || fallback.name,
+      name: name && name !== RETIRED_NAMES.get(id) ? name : fallback.name,
       minimumMinutes,
-      maximumMinutes: Math.max(minimumMinutes, positiveInteger(category?.maximumMinutes, fallback.maximumMinutes)),
-      guidance: String(category?.guidance || fallback.guidance).trim()
+      maximumMinutes: onRetiredRange
+        ? fallback.maximumMinutes
+        : Math.max(minimumMinutes, positiveInteger(category?.maximumMinutes, fallback.maximumMinutes)),
+      guidance: (() => {
+        const written = String(category?.guidance || '').trim();
+        return written && written !== RETIRED_GUIDANCE.get(id) ? written : fallback.guidance;
+      })()
     };
   });
-  return { version: 1, categories };
+  return { version: 1, categories, travel: normalizeTravel(source.travel, positiveInteger(hoursPerDay, DEFAULT_CALENDAR.hoursPerDay) * 60) };
 }
 
 function getCalendar(db, workspaceId) {
@@ -1015,7 +1091,7 @@ function buildRoleplayTemporalContext(db, workspaceId) {
       ? `- ${category.name}: ${category.minimumMinutes / (calendar.hoursPerDay * 60)}-${category.maximumMinutes / (calendar.hoursPerDay * 60)} calendar days (${category.minimumMinutes}-${category.maximumMinutes} minutes). ${category.guidance}`
       : `- ${category.name}: ${category.minimumMinutes}-${category.maximumMinutes} minutes. ${category.guidance}`
     ),
-    'Keep line-by-line dialogue and micro actions within the Micro range. Never warp time.',
+    `Keep line-by-line dialogue and quick actions within the ${matrix.categories[0].name} range. Never warp time.`,
     'When substantial time passes, reflect lighting, fatigue, schedules, and day changes in the narration.',
     'Explicit narrated duration takes precedence over matrix estimates.',
     'Kallamo renders date, time, location, and transitions outside the narrative text. Do not write a status header for them.',
@@ -1414,6 +1490,8 @@ module.exports = {
   resolveTurnTimeAdvance,
   matrixMinimumMinutes,
   matrixMaximumMinutes,
+  travelRange,
+  TRAVEL_STEP_IDS,
   minutesToDuration,
   adoptCalendar,
   ageAt,
@@ -1430,6 +1508,7 @@ module.exports = {
   getTimeMatrix,
   normalizeCalendar,
   normalizeTimeAdvance,
+  normalizeTimeMatrix,
   resolveStatedSpan,
   verifyStatedSpan,
   saveCalendar,

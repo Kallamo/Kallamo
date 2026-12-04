@@ -89,10 +89,12 @@ export const NARRATIVE_TRIAGE_SCHEMA = {
         {
           type: 'object',
           additionalProperties: false,
-          required: ['actionType', 'basis', 'duration', 'targetPosition', 'targetKind', 'dayPart', 'confidence', 'evidence', 'statedSpan', 'movementOnly', 'rest'],
+          required: ['actionType', 'basis', 'duration', 'targetPosition', 'targetKind', 'dayPart', 'confidence', 'evidence', 'statedSpan', 'movementOnly', 'travelWay', 'rest'],
           properties: {
             actionType: { type: 'string' },
             movementOnly: { type: 'boolean' },
+            // The id of another way to travel the journey's step lists in Time costs, when the scene shows it.
+            travelWay: { anyOf: [{ type: 'null' }, { type: 'string' }] },
             basis: { type: 'string', enum: ['explicit', 'matrix'] },
             duration: {
               type: 'object',
