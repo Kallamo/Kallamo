@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { createHistoryEdit } from './generation-target';
+import { createGenerationTracker, createHistoryEdit } from './generation-target';
 import { reconcileMessages } from './message-reconcile';
 import { preloadMessageFrames, preloadPresentation, preloadUiState } from './workspace-presentation';
 import { adoptLegacyUiState } from '../layout/layout-store';
@@ -78,7 +78,7 @@ export function useChatSession({ api, setChats, setCurrentView }) {
   const streamContentQueueRef = useRef('');
   const streamReasoningQueueRef = useRef('');
   const streamDisplayTimerRef = useRef(null);
-  const generationRequestRef = useRef(0);
+  const [generation] = useState(createGenerationTracker);
 
   const flushStreamDisplay = () => {
     const contentDelta = streamContentQueueRef.current.slice(0, STREAM_DISPLAY_CHARACTERS_PER_TICK);
@@ -101,7 +101,8 @@ export function useChatSession({ api, setChats, setCurrentView }) {
     }
   };
 
-  const enqueueStreamDisplay = ({ contentDelta, reasoningDelta }) => {
+  const enqueueStreamDisplay = ({ contentDelta, reasoningDelta, runId }) => {
+    if (!generation.acceptsToken(runId)) return;
     if (contentDelta) streamContentQueueRef.current += contentDelta;
     if (reasoningDelta) streamReasoningQueueRef.current += reasoningDelta;
     if (!streamDisplayTimerRef.current) flushStreamDisplay();
@@ -115,8 +116,9 @@ export function useChatSession({ api, setChats, setCurrentView }) {
     streamDisplayStore.set({ content: '', reasoning: '' });
   };
 
+  // A new generation starts with an empty bubble, and a finished one leaves nothing queued.
   useEffect(() => {
-    if (!isGenerating) clearStreamDisplay();
+    clearStreamDisplay();
   }, [isGenerating]);
 
   useEffect(() => () => clearStreamDisplay(), []);
@@ -288,11 +290,14 @@ export function useChatSession({ api, setChats, setCurrentView }) {
     if (targetId) await loadLatestChatMessages(targetId);
   };
 
-  const refreshGeneratedChat = async (chatId, response, thread = activeThreadRef.current) => {
+  // A reply saved before Stop reached the main process still shows, but it leaves a newer request's
+  // progress alone.
+  const refreshGeneratedChat = async (chatId, response, thread, requestId) => {
     const messages = await loadLatestChatMessages(chatId, thread);
     const chats = await api.getChats();
-    if (isShown(chatId, thread) && response.aiMsgId && !response.streamed) setLastGeneratedMessageId(response.aiMsgId);
     setChats(chats);
+    if (!generation.isCurrent(requestId)) return messages;
+    if (isShown(chatId, thread) && response.aiMsgId && !response.streamed) setLastGeneratedMessageId(response.aiMsgId);
     setIsGenerating(false);
     setGenerationProgress(null);
     return messages;
@@ -310,7 +315,7 @@ export function useChatSession({ api, setChats, setCurrentView }) {
 
   const handleSendMessage = async (content, selectedProfileOrWorkflowId, attachedFiles = []) => {
     if (!activeChatId || !selectedProfileOrWorkflowId || (!content.trim() && attachedFiles.length === 0)) return;
-    const requestId = ++generationRequestRef.current;
+    const requestId = generation.begin();
     const thread = activeThreadRef.current;
 
     const userMsg = {
@@ -339,11 +344,11 @@ export function useChatSession({ api, setChats, setCurrentView }) {
         targetId: selectedProfileOrWorkflowId,
         attachedFiles
       });
-      if (response?.success) await refreshGeneratedChat(activeChatId, response, thread);
+      if (response?.success) await refreshGeneratedChat(activeChatId, response, thread, requestId);
     } catch (error) {
       console.error('SendMessage error:', error);
     } finally {
-      if (generationRequestRef.current === requestId) {
+      if (generation.isCurrent(requestId)) {
         setIsGenerating(false);
         setGenerationProgress(null);
       }
@@ -355,7 +360,7 @@ export function useChatSession({ api, setChats, setCurrentView }) {
 
     const lastUserMessage = activeMessages.filter(message => message.role === 'user').at(-1);
     if (!lastUserMessage) return;
-    const requestId = ++generationRequestRef.current;
+    const requestId = generation.begin();
 
     const lastMessage = activeMessages.find(message => message.id === messageId) || activeMessages.at(-1);
     const oldAlternative = getAlternativeData(lastMessage);
@@ -374,7 +379,7 @@ export function useChatSession({ api, setChats, setCurrentView }) {
       // The previous reply is only replaced once a new one was actually saved.
       if (response?.success && response.aiMsgId) {
         if (oldAlternative) await api.deleteMessage(lastMessage.id);
-        const messages = await refreshGeneratedChat(activeChatId, response, thread);
+        const messages = await refreshGeneratedChat(activeChatId, response, thread, requestId);
         await saveAlternative(oldAlternative, messages);
         // The kept reply now waits for Narrative State; the Roleplay panel offers to read it.
         window.dispatchEvent(new CustomEvent('roleplay-state-change', { detail: { workspaceId: activeChatId } }));
@@ -382,7 +387,7 @@ export function useChatSession({ api, setChats, setCurrentView }) {
     } catch (error) {
       console.error('RegenerateMessage error:', error);
     } finally {
-      if (generationRequestRef.current === requestId) {
+      if (generation.isCurrent(requestId)) {
         setIsGenerating(false);
         setGenerationProgress(null);
       }
@@ -394,7 +399,7 @@ export function useChatSession({ api, setChats, setCurrentView }) {
 
     const userMessageIndex = activeMessages.findIndex(message => message.id === messageId);
     if (userMessageIndex < 0) return;
-    const requestId = ++generationRequestRef.current;
+    const requestId = generation.begin();
     const nextMessage = activeMessages[userMessageIndex + 1];
     const oldAlternative = getAlternativeData(nextMessage);
     const currentMessage = activeMessages[userMessageIndex];
@@ -424,7 +429,7 @@ export function useChatSession({ api, setChats, setCurrentView }) {
       for (const message of activeMessages.slice(userMessageIndex + 1)) {
         await api.deleteMessage(message.id);
       }
-      const messages = await refreshGeneratedChat(activeChatId, response, thread);
+      const messages = await refreshGeneratedChat(activeChatId, response, thread, requestId);
       await saveAlternative(oldAlternative, messages);
     } catch (error) {
       console.error('EditUserMessage generation error:', error);
@@ -438,7 +443,7 @@ export function useChatSession({ api, setChats, setCurrentView }) {
         errorMessage: error.message || 'Request failed'
       });
     } finally {
-      if (generationRequestRef.current === requestId) {
+      if (generation.isCurrent(requestId)) {
         setIsGenerating(false);
         setGenerationProgress(null);
       }
@@ -486,8 +491,9 @@ export function useChatSession({ api, setChats, setCurrentView }) {
   };
 
   const handleCancelGeneration = () => {
-    generationRequestRef.current++;
+    generation.stop();
     api.cancelGeneration();
+    clearStreamDisplay();
     setIsGenerating(false);
     setGenerationProgress(null);
   };

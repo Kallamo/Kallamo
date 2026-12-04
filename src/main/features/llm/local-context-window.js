@@ -80,6 +80,22 @@ async function probeContextWindow({ baseUrl, model }, fetchImpl = fetch) {
     return null;
 }
 
+// A hosted API set up as OpenAI-compatible would only answer the probes with errors, after a wait.
+function isPrivateAddress(baseUrl) {
+    let host;
+    try {
+        host = new URL(String(baseUrl || '').trim()).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    } catch {
+        return false;
+    }
+    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return true;
+    if (host === '::1' || /^f[cd][0-9a-f]{2}:/.test(host)) return true;
+    const octets = host.split('.').map(Number);
+    if (octets.length !== 4 || octets.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+    const [a, b] = octets;
+    return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+
 function modelsOf(profile) {
     try {
         const models = typeof profile.models === 'string' ? JSON.parse(profile.models || '[]') : profile.models;
@@ -96,6 +112,10 @@ function forget(profileId) {
 /** Asks one local connection again, for each of its models; a server that stopped answering is forgotten. */
 async function refreshContextWindow(profile, fetchImpl = fetch, { force = false } = {}) {
     if (!profile?.id || String(profile.provider || '').toLowerCase() !== 'local') return;
+    if (!isPrivateAddress(profile.baseUrl)) {
+        forget(profile.id);
+        return;
+    }
     const key = `${profile.baseUrl}\u0000${profile.models}`;
     const last = checkedAt.get(profile.id);
     if (!force && last?.key === key && Date.now() - last.at < RECHECK_AFTER_MS) return;
@@ -119,6 +139,9 @@ async function refreshLocalContextWindows(database, fetchImpl = fetch, options =
     } catch {
         return;
     }
+    const only = options.only ? new Set(options.only) : null;
+    const except = new Set(options.except || []);
+    profiles = profiles.filter(profile => (!only || only.has(profile.id)) && !except.has(profile.id));
     await Promise.all(profiles.map(profile => refreshContextWindow(profile, fetchImpl, options).catch(() => {})));
 }
 
@@ -140,6 +163,7 @@ function detectedContextWindows() {
 module.exports = {
     detectedContextWindow,
     detectedContextWindows,
+    isPrivateAddress,
     probeContextWindow,
     refreshContextWindow,
     refreshLocalContextWindows,

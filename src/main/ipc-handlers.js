@@ -5187,6 +5187,10 @@ ipcMain.handle('save-message', async (event, message) => {
 
 ipcMain.handle('delete-message', async (event, messageId, deleteAttachedFilesFromMemory) => {
   try {
+    const asked = db.prepare("SELECT chatId, thread FROM messages WHERE id = ? AND role = 'user'").get(messageId);
+    const newestAsked = asked && db.prepare("SELECT id FROM messages WHERE chatId = ? AND thread = ? AND role = 'user' ORDER BY createdAt DESC, id DESC LIMIT 1")
+      .get(asked.chatId, asked.thread);
+    if (newestAsked?.id === messageId) require('./workflow-runner').cancelGenerationFor(asked.chatId, asked.thread);
     const narrativeOrigin = db.prepare("SELECT chatId FROM messages WHERE id = ? AND role = 'ai'").get(messageId);
     if (narrativeOrigin) {
       getNarrativeEntitySystem().invalidateOrigin(narrativeOrigin.chatId, messageId, 'deleted');

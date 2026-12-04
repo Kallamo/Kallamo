@@ -169,6 +169,16 @@ function throwIfRunCancelled(run) {
     }
 }
 
+function connectionIdsOf(steps) {
+    const ids = new Set();
+    const read = db.prepare('SELECT apiProfileId FROM writing_profiles WHERE id = ?');
+    for (const step of steps) {
+        const id = step?.profileId ? read.get(step.profileId)?.apiProfileId : null;
+        if (id) ids.add(id);
+    }
+    return [...ids];
+}
+
 function cancelRun(run) {
     if (!run) return;
     run.isCancelled = true;
@@ -481,8 +491,6 @@ async function runWorkflow({ chatId, thread: requestedThread, messageContent, ta
         return { success: false, error: error.message, errorCode: error.code };
     }
     cancelRun(activeRun);
-    // Every budget below is measured against it, so a local server's context size is known first.
-    await refreshLocalContextWindows(db);
 
     const controller = new AbortController();
     const currentRun = {
@@ -523,6 +531,13 @@ async function runWorkflow({ chatId, thread: requestedThread, messageContent, ta
         if (steps.length === 0) {
             throw new Error("Target workflow contains no steps.");
         }
+
+        // Every budget below is measured against it, so the context size of a local server this turn
+        // writes with is known first. The other connections are asked without holding the turn.
+        const turnConnections = connectionIdsOf(steps);
+        refreshLocalContextWindows(db, fetch, { except: turnConnections }).catch(() => {});
+        await refreshLocalContextWindows(db, fetch, { only: turnConnections });
+        throwIfRunCancelled(currentRun);
 
         const mediaExtensions = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.mp4', '.webm', '.mov', '.mp3', '.wav', '.ogg', '.flac'];
         const imageExtensions = ['.png', '.jpg', '.jpeg', '.gif', '.webp'];
@@ -1553,6 +1568,8 @@ async function runWorkflow({ chatId, thread: requestedThread, messageContent, ta
             // What the Chat read of the story, so the reply's diagnostics can show it.
             if (roleplaySliceDiagnostic) debugObj.roleplaySlice = roleplaySliceDiagnostic;
 
+            // A stop that landed while the last answer was being read still keeps the reply out.
+            throwIfRunCancelled(currentRun);
             db.prepare(`
                 INSERT INTO messages (id, chatId, role, content, aiName, aiColor, debugNotice, attachedFiles, createdAt, thread)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1712,6 +1729,11 @@ async function runWorkflow({ chatId, thread: requestedThread, messageContent, ta
 
 function cancelGeneration() {
     cancelRun(activeRun);
+}
+
+// Deleting the newest user message takes back what it asked for.
+function cancelGenerationFor(chatId, thread) {
+    if (activeRun?.chatId === chatId && activeRun.thread === normalizeThread(thread)) cancelRun(activeRun);
 }
 
 function resolveErrorDeferred(decision, runId = null) {
@@ -9828,6 +9850,7 @@ module.exports = {
     roleplayClockLabel,
     executeAgenticRagLoop,
     cancelGeneration,
+    cancelGenerationFor,
     resolveErrorDeferred,
     resolveOverflowDeferred,
     executeSummarizationInternal,

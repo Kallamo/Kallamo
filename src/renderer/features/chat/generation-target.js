@@ -35,3 +35,25 @@ export function isRetryableGenerationError(error) {
 export function isGenerationEventForWorkspace(event, workspaceId) {
   return Boolean(workspaceId && event?.chatId === workspaceId);
 }
+
+// Tokens already on their way when Stop is pressed would otherwise wait in the stream buffer and
+// open in the next reply's bubble.
+export function createGenerationTracker() {
+  let request = 0;
+  let streamingRunId = null;
+  const stopped = new Set();
+  return {
+    begin: () => ++request,
+    isCurrent: requestId => requestId === request,
+    acceptsToken(runId) {
+      if (runId && stopped.has(runId)) return false;
+      if (runId) streamingRunId = runId;
+      return true;
+    },
+    stop() {
+      request++;
+      if (streamingRunId) stopped.add(streamingRunId);
+      streamingRunId = null;
+    }
+  };
+}

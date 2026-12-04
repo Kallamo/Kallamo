@@ -5,8 +5,10 @@ const require = createRequire(import.meta.url);
 const {
   detectedContextWindow,
   detectedContextWindows,
+  isPrivateAddress,
   probeContextWindow,
   refreshContextWindow,
+  refreshLocalContextWindows,
   serverRoot
 } = require('../src/main/features/llm/local-context-window');
 const { payloadLimitFor } = require('../src/main/features/llm/llm.service');
@@ -96,5 +98,41 @@ describe('a detected size', () => {
     await refreshContextWindow({ id: 'openai', provider: 'OpenAI', baseUrl: 'https://api.openai.com/v1', models: '["gpt-5"]' }, fetchImpl, { force: true });
     expect(asked).toEqual([]);
     expect(detectedContextWindow('openai', 'gpt-5')).toBeNull();
+  });
+});
+
+describe('only a server on this machine or the local network is asked', () => {
+  test('loopback and private addresses count, public hosts do not', () => {
+    for (const url of ['http://localhost:5001/v1', 'http://127.0.0.1:8080', 'http://[::1]:1234/v1', 'http://192.168.0.12:5001/v1',
+      'http://10.0.0.5:11434', 'http://172.20.1.2:8080', 'http://gpu-box.local:5001/v1']) {
+      expect(isPrivateAddress(url)).toBe(true);
+    }
+    for (const url of ['https://api.venice.ai/api/v1', 'https://openrouter.ai/api/v1', 'http://172.32.0.1:8080', 'http://8.8.8.8', 'not a url']) {
+      expect(isPrivateAddress(url)).toBe(false);
+    }
+  });
+
+  test('a hosted API set up as OpenAI-compatible is never probed', async () => {
+    const { fetchImpl, asked } = server({ '/props': { n_ctx: 8192 } });
+    await refreshContextWindow({ id: 'venice', provider: 'local', baseUrl: 'https://api.venice.ai/api/v1', models: '["a","b","c"]' }, fetchImpl, { force: true });
+    expect(asked).toEqual([]);
+    expect(detectedContextWindow('venice', 'a')).toBeNull();
+  });
+
+  test('a turn asks only the connections it writes with', async () => {
+    const profiles = [
+      { id: 'narrator', provider: 'local', baseUrl: 'http://127.0.0.1:5001/v1', models: '["m"]' },
+      { id: 'helper', provider: 'local', baseUrl: 'http://127.0.0.1:5002/v1', models: '["m"]' }
+    ];
+    const database = { prepare: () => ({ all: () => profiles }) };
+    const asked: string[] = [];
+    const fetchImpl = async (url: string) => {
+      asked.push(new URL(url).port);
+      return { ok: true, json: async () => ({ value: 4096 }) };
+    };
+    await refreshLocalContextWindows(database, fetchImpl, { only: ['narrator'], force: true });
+    expect(asked).toEqual(['5001']);
+    await refreshLocalContextWindows(database, fetchImpl, { except: ['narrator'], force: true });
+    expect(asked).toEqual(['5001', '5002']);
   });
 });

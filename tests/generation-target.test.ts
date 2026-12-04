@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { describe, expect, test } from 'vitest';
 import {
+  createGenerationTracker,
   createHistoryEdit,
   isGenerationEventForWorkspace,
   isRetryableGenerationError,
@@ -123,6 +124,29 @@ describe('renderer generation target resolution', () => {
     expect(isGenerationEventForWorkspace({ chatId: 'workspace-2' }, 'workspace-1')).toBe(false);
     expect(isGenerationEventForWorkspace({}, 'workspace-1')).toBe(false);
     expect(isGenerationEventForWorkspace({ chatId: 'workspace-1' }, 'workspace-1')).toBe(true);
+  });
+});
+
+describe('a stopped generation', () => {
+  test('its late tokens never reach the next reply', () => {
+    const generation = createGenerationTracker();
+    generation.begin();
+    expect(generation.acceptsToken('run-1')).toBe(true);
+    generation.stop();
+    expect(generation.acceptsToken('run-1')).toBe(false);
+    generation.begin();
+    expect(generation.acceptsToken('run-2')).toBe(true);
+    expect(generation.acceptsToken('run-1')).toBe(false);
+  });
+
+  test('a reply that comes back after Stop is no longer the current request', () => {
+    const generation = createGenerationTracker();
+    const first = generation.begin();
+    generation.stop();
+    expect(generation.isCurrent(first)).toBe(false);
+    const second = generation.begin();
+    expect(generation.isCurrent(second)).toBe(true);
+    expect(generation.isCurrent(first)).toBe(false);
   });
 });
 
