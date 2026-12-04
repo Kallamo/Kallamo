@@ -175,3 +175,63 @@ export function ShareSlider({ label, value, summary, leftLabel, rightLabel, help
     </div>
   );
 }
+
+// One rule, one icon: how a value moves, when it ends, who the AI asks. Never wraps.
+export function RuleToken({ icon: Icon, children, tooltip, className = '' }) {
+  return (
+    <span data-tooltip={tooltip} className={`inline-flex h-6 max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border-subtle bg-surface-hover/25 px-2 text-xs tabular-nums text-text-secondary ${className}`}>
+      {Icon && <Icon aria-hidden="true" className="h-3 w-3 shrink-0 text-text-muted" />}
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+// A rule's own colour as a small tinted square holding its icon.
+export function ColorMark({ icon: Icon, color, size = 'h-7 w-7' }) {
+  return (
+    <span aria-hidden="true" className={`flex ${size} shrink-0 items-center justify-center rounded-control border`} style={{ color, borderColor: `color-mix(in srgb, ${color} 35%, transparent)`, backgroundColor: `color-mix(in srgb, ${color} 13%, transparent)` }}>
+      <Icon className="h-3.5 w-3.5" />
+    </span>
+  );
+}
+
+/** The empty or turned-off state of a rules tab: one icon, one line of why, one way forward. */
+export function EmptyRules({ icon: Icon, title, text, action = null }) {
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-card border border-dashed border-border-default px-6 py-7 text-center">
+      <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-control bg-tint/[0.05] text-text-muted"><Icon className="h-5 w-5" /></span>
+      <span className="text-[0.9375rem] font-semibold text-text-primary">{title}</span>
+      <p className="max-w-sm text-[0.8125rem] leading-relaxed text-text-muted">{text}</p>
+      {action && <div className="mt-1.5">{action}</div>}
+    </div>
+  );
+}
+
+/** A titled section inside a rules dialog. */
+export function DialogSection({ icon: Icon, title, aside = null, children }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        {Icon && <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-text-muted" />}
+        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-text-primary">{title}</h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Rules dialog footer. A disabled button says why on the left, so nothing is a silent no. */
+export function DialogFooter({ hint = '', children }) {
+  return (
+    <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border-subtle px-6 py-4">
+      <span className="min-w-0 flex-1 truncate text-xs text-text-subtle">{hint}</span>
+      {children}
+    </div>
+  );
+}
+
+/** A small grey field label for rules dialogs, so section titles stay the loudest text. */
+export function DialogLabel({ children, htmlFor }) {
+  return <label htmlFor={htmlFor} className="text-xs font-medium text-text-muted">{children}</label>;
+}

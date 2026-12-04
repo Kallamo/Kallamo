@@ -34,6 +34,8 @@
   --theme-glow-cool: rgb(46 140 170 / 10%);
   --theme-titlebar-shade: rgb(0 8 11 / 55%);
   --theme-surface-abyss: #000b0f;
+  /* Rules tiles and cards: darker than the glass panel they sit on, so they read as objects. */
+  --theme-surface-tile: color-mix(in srgb, var(--theme-surface-abyss) 55%, transparent);
   --theme-surface-danger: #1a0a0d;
   /* Veils over photos and covers, so text on an image stays readable. */
   --theme-scrim: #010e12;
@@ -100,6 +102,12 @@
   --theme-entity-race: #38bdf8;
   --theme-entity-concept: #cbd5e1;
 
+  /* What a character holds: kept clear of the entity colours, so a row can name both. */
+  --theme-kind-knowledge: #99f6e4;
+  --theme-kind-belief: #fdba74;
+  --theme-kind-memory: #a5b4fc;
+  --theme-kind-fact: #e2e8f0;
+
   /* Item families: eleven item types read as five groups, not a rainbow. */
   --theme-item-combat: #fb7185;
   --theme-item-craft: #f59e0b;
@@ -164,6 +172,7 @@
   --color-surface-well: var(--theme-surface-well);
   --color-titlebar-shade: var(--theme-titlebar-shade);
   --color-surface-abyss: var(--theme-surface-abyss);
+  --color-surface-tile: var(--theme-surface-tile);
   --color-surface-danger: var(--theme-surface-danger);
   --color-scrim: var(--theme-scrim);
   --color-tint: var(--theme-tint);
@@ -192,6 +201,10 @@
   --color-entity-creature: var(--theme-entity-creature);
   --color-entity-race: var(--theme-entity-race);
   --color-entity-concept: var(--theme-entity-concept);
+  --color-kind-knowledge: var(--theme-kind-knowledge);
+  --color-kind-belief: var(--theme-kind-belief);
+  --color-kind-memory: var(--theme-kind-memory);
+  --color-kind-fact: var(--theme-kind-fact);
   --color-item-combat: var(--theme-item-combat);
   --color-item-craft: var(--theme-item-craft);
   --color-item-consumable: var(--theme-item-consumable);

@@ -139,7 +139,7 @@ export default function WorldbuildEntitySkills({ workspaceId, entity, api, showT
           <SpoilerCover field={`skill:${skill.key}`} compact>
             <span className="inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full border border-border-subtle bg-surface-canvas/50 px-2 text-[0.6875rem] font-semibold text-text-secondary">
               {skill.name}
-              <span className="font-medium text-text-subtle">{skill.rankName}</span>
+              <RankSteps rank={skill.rank} total={ranks.length} name={skill.rankName} />
             </span>
           </SpoilerCover>
         )
@@ -183,7 +183,7 @@ export default function WorldbuildEntitySkills({ workspaceId, entity, api, showT
                     <IconButton icon={Trash2} size="sm" tone="danger" label={`Remove ${skill.name}`} onClick={() => setRank(skill.skillId, null)} />
                   </>
                 ) : (
-                  <span className="shrink-0 rounded-full bg-tint/[0.06] px-2.5 py-0.5 text-xs font-semibold text-text-primary">{skill.rankName}</span>
+                  <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-xs font-medium text-text-muted">{skill.rankName}<RankSteps rank={skill.rank} total={ranks.length} name={skill.rankName} /></span>
                 )}
               </div>
               </SpoilerCover>
@@ -227,5 +227,17 @@ export default function WorldbuildEntitySkills({ workspaceId, entity, api, showT
         )}
       </div>
     </CollapsibleSection>
+  );
+}
+
+// A rank drawn as the ladder's steps: filled up to where they stand.
+function RankSteps({ rank, total, name }) {
+  if (!total || total > 8) return <span className="font-medium text-text-subtle">{name}</span>;
+  return (
+    <span role="img" aria-label={name} data-tooltip={name} className="inline-flex shrink-0 items-center gap-0.5">
+      {Array.from({ length: total }, (_, index) => (
+        <span key={index} className={`h-2.5 w-1.5 rounded-[0.125rem] ${index <= rank ? 'bg-text-secondary' : 'bg-tint/15'}`} />
+      ))}
+    </span>
   );
 }

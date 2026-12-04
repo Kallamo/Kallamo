@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, Check, History, Pencil, Plus, RotateCcw } from 'lucide-react';
+import { Activity, Check, ChevronsUp, Gauge, History, Pencil, Plus, RotateCcw } from 'lucide-react';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import Popover from '../../components/ui/Popover';
@@ -11,7 +11,13 @@ import { meta } from './worldbuildConfig';
 import HistoryList from '../configuration/roleplay/HistoryList';
 import { ReasonInput } from '../configuration/ConfigParts';
 
-const PROGRESS_COLOR = 'var(--color-entity-event)';
+const TRAITS_SHOWN = 8;
+
+// Strength reads STR, Willpower WIL: three letters keep every cell the same width.
+const abbreviate = name => {
+  const own = String(name || '').match(/\(([^)]{1,4})\)/);
+  return own ? own[1].toUpperCase() : String(name || '').replace(/[^\p{L}]/gu, '').slice(0, 3).toUpperCase() || '?';
+};
 const numberField = 'wb-input rounded-md border border-border-default bg-surface-input px-2 text-right tabular-nums text-text-primary focus:border-accent/70 focus:outline-none focus:ring-2 focus:ring-accent/20';
 const format = value => Number(value).toLocaleString('en-US');
 const percent = (value, minimum, maximum) => Math.max(0, Math.min(100, ((value - minimum) / Math.max(1, maximum - minimum)) * 100));
@@ -46,6 +52,7 @@ export default function WorldbuildRoleplayResources({ workspaceId, entity, entit
   const [history, setHistory] = useState(null);
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [showAllTraits, setShowAllTraits] = useState(false);
   const requestRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -84,9 +91,10 @@ export default function WorldbuildRoleplayResources({ workspaceId, entity, entit
   }, [api, load, workspaceId]);
 
   const progresses = Boolean(progress?.progresses);
-  if (!resources.length && !progresses && !conditions.enabled) return null;
-
   const levels = progresses && progress.mode === 'levels';
+  // Conditions alone only earn the section when the world has some to give.
+  const offersConditions = conditions.enabled && (conditions.catalog.length > 0 || conditions.active.length > 0);
+  if (!resources.length && !levels && !offersConditions && !pending.length) return null;
   const editing = Boolean(draft);
   const announce = () => window.dispatchEvent(new CustomEvent('roleplay-state-change', { detail: { workspaceId } }));
 
@@ -164,28 +172,30 @@ export default function WorldbuildRoleplayResources({ workspaceId, entity, entit
 
   const heldConditions = conditions.active.filter(condition => condition.entityId === entity.id);
   const summaryParts = [
-    levels && <span key="level" className="font-semibold text-entity-event">Level {progress.level}</span>,
+    levels && <span key="level" data-tooltip={`Level ${progress.level}`} className="inline-flex items-center gap-1 whitespace-nowrap font-semibold tabular-nums text-text-primary"><ChevronsUp aria-hidden="true" className="h-3.5 w-3.5 text-text-muted" />{progress.level}</span>,
     ...resources.map(resource => {
       const full = resource.current >= resource.maximum;
       // A resource below its maximum is what the reader needs to notice; full ones step back.
       return (
-        <span key={resource.definitionId} className={`inline-flex items-center gap-1.5 whitespace-nowrap ${full ? 'text-text-subtle' : 'font-medium text-text-primary'}`}>
-          <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-[0.1875rem] ${full ? 'opacity-50' : ''}`} style={{ backgroundColor: resource.color }} />
-          {resource.name} <span className="tabular-nums">{format(resource.current)}/{format(resource.maximum)}</span>
+        <span key={resource.definitionId} data-tooltip={`${resource.name} ${format(resource.current)} / ${format(resource.maximum)}`} className={`inline-flex items-center gap-1.5 whitespace-nowrap ${full ? 'text-text-subtle' : 'font-medium text-text-primary'}`}>
+          <span aria-hidden="true" className="h-1.5 w-10 shrink-0 overflow-hidden rounded-full bg-surface-hover/70">
+            <span className="block h-full rounded-full" style={{ width: `${percent(resource.current, resource.minimum, resource.maximum)}%`, backgroundColor: resource.color }} />
+          </span>
+          <span className="tabular-nums">{format(resource.current)}</span>
         </span>
       );
     })
   ].filter(Boolean);
   const summary = (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-border-subtle px-4 py-2.5 text-[0.8125rem]">
-      {summaryParts.flatMap((part, index) => index ? [<span key={`dot-${index}`} aria-hidden="true" className="text-text-disabled">·</span>, part] : [part])}
+    <div className="flex min-w-0 flex-nowrap items-center gap-x-3.5 overflow-hidden border-t border-border-subtle px-4 py-2.5 text-[0.8125rem]">
+      {summaryParts}
       {heldConditions.length > 0 && <ConditionChips held={heldConditions} readOnly />}
       {pending.length > 0 && (
         <button type="button" onClick={() => toggleOpen(true)} className="ml-auto inline-flex h-6 shrink-0 items-center rounded-full bg-status-warning/12 px-2.5 text-xs font-semibold text-status-warning transition-colors hover:bg-status-warning/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
           {pending.length} to approve
         </button>
       )}
-      {!summaryParts.length && !heldConditions.length && !pending.length && <span className="text-text-subtle">No conditions</span>}
+      {!summaryParts.length && !heldConditions.length && !pending.length && <span className="text-text-subtle">Nothing to show yet</span>}
     </div>
   );
 
@@ -210,54 +220,59 @@ export default function WorldbuildRoleplayResources({ workspaceId, entity, entit
 
       <div className="flex flex-col gap-4 border-t border-border-subtle p-4">
         {levels && (
-          <div className="flex items-center gap-4 rounded-card border border-entity-event/25 bg-entity-event/[0.07] p-3.5">
-            <div className="flex w-14 flex-col items-center gap-1">
-              <span className="text-xs font-semibold text-entity-event">Level</span>
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-card border border-border-default bg-surface-hover/30" data-tooltip="Level">
               {editing
-                ? <SheetNumber ariaLabel="Level" value={draft.level} min={1} className="h-9 w-14 !text-center text-xl font-bold" onChange={value => setDraft(current => ({ ...current, level: value }))} />
-                : <span className="text-2xl font-bold tabular-nums text-text-primary">{progress.level}</span>}
+                ? <SheetNumber ariaLabel="Level" value={draft.level} min={1} className="h-9 w-10 !px-0 !text-center text-lg font-bold" onChange={value => setDraft(current => ({ ...current, level: value }))} />
+                : <span className="text-[1.375rem] font-bold leading-none tabular-nums text-text-primary">{progress.level}</span>}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-[0.8125rem]">
-                <span className="flex-1 font-semibold text-text-secondary">XP</span>
+                <span className="min-w-0 flex-1 truncate text-text-secondary">Level {editing ? draft.level : progress.level}</span>
                 {editing
-                  ? <SheetNumber ariaLabel="XP" value={draft.xp} min={0} className="h-8 w-20 text-[0.8125rem]" onChange={value => setDraft(current => ({ ...current, xp: value }))} />
-                  : <span className="tabular-nums text-text-primary">{format(progress.xp)}</span>}
-                <span className="text-xs tabular-nums text-text-subtle">/ {progress.goal ? format(progress.goal) : '—'}</span>
+                  ? <SheetNumber ariaLabel="XP" value={draft.xp} min={0} className="h-7 w-20 text-[0.8125rem]" onChange={value => setDraft(current => ({ ...current, xp: value }))} />
+                  : <span className="whitespace-nowrap tabular-nums text-text-primary">{format(progress.xp)}</span>}
+                <span className="whitespace-nowrap text-xs tabular-nums text-text-subtle">/ {progress.goal ? format(progress.goal) : '—'} XP</span>
               </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-hover/70"><div className="h-full rounded-full" style={{ width: `${progress.goal ? percent(progress.xp, 0, progress.goal) : 100}%`, backgroundColor: PROGRESS_COLOR }} /></div>
-              <span className="mt-1 block text-xs tabular-nums text-text-subtle">{progress.goal ? `${format(Math.max(0, progress.goal - progress.xp))} to level ${progress.level + 1}` : 'Highest level'}</span>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-hover/70"><div className="h-full rounded-full bg-accent" style={{ width: `${progress.goal ? percent(progress.xp, 0, progress.goal) : 100}%` }} /></div>
+              <span className="mt-1 block whitespace-nowrap text-xs tabular-nums text-text-subtle">{progress.goal ? `${format(Math.max(0, progress.goal - progress.xp))} to level ${progress.level + 1}` : 'Highest level'}</span>
             </div>
           </div>
         )}
 
         {levels && progress.attributes.length > 0 && (
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {progress.attributes.map(attribute => {
-              const waiting = pendingByTrait.get(attribute.traitId);
-              return (
-                <div key={attribute.traitId} className={`flex flex-col gap-1 rounded-control border p-3 ${waiting ? 'border-status-warning/45 bg-status-warning/[0.05]' : 'border-border-subtle bg-surface-canvas/40'}`}>
-                  <div className="flex items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-semibold text-text-muted">{attribute.name}</span>
+          <div className="flex flex-col gap-2">
+            <div className={`grid gap-1.5 ${progress.attributes.length <= 4 ? 'grid-cols-4' : 'grid-cols-4 sm:grid-cols-8'}`}>
+              {(showAllTraits || editing ? progress.attributes : progress.attributes.slice(0, TRAITS_SHOWN)).map(attribute => {
+                const waiting = pendingByTrait.get(attribute.traitId);
+                const tip = attribute.bonus
+                  ? `${attribute.name}: base ${attribute.base}, ${attribute.bonus > 0 ? '+' : '−'}${Math.abs(attribute.bonus)} from ${attribute.bonusFromName}`
+                  : `${attribute.name}: base ${attribute.base}`;
+                return (
+                  <div key={attribute.traitId} data-tooltip={tip} className={`flex min-w-0 flex-col items-center gap-0.5 rounded-control border px-1 py-1.5 ${waiting ? 'border-status-warning/45 bg-status-warning/[0.05]' : 'border-border-subtle bg-surface-canvas/40'}`}>
+                    <span className="max-w-full truncate text-[0.625rem] font-semibold uppercase tracking-wider text-text-subtle">{abbreviate(attribute.name)}</span>
                     {editing
-                      ? <SheetNumber ariaLabel={attribute.name} value={draft.attributes[attribute.traitId]} min={attribute.minimum} max={attribute.maximum} className="h-8.5 w-13 text-lg font-bold" onChange={value => setPart('attributes', attribute.traitId, value)} />
-                      : <span className="text-xl font-bold tabular-nums text-text-primary">{attribute.value}{waiting && <span className="ml-1 text-sm text-status-warning">→ {waiting.nextValue}</span>}</span>}
+                      ? <SheetNumber ariaLabel={attribute.name} value={draft.attributes[attribute.traitId]} min={attribute.minimum} max={attribute.maximum} className="h-7 w-11 !px-0 !text-center text-[0.9375rem] font-bold" onChange={value => setPart('attributes', attribute.traitId, value)} />
+                      : (
+                        <span className="relative text-[0.9375rem] font-bold leading-6 tabular-nums text-text-primary">
+                          {waiting ? waiting.nextValue : attribute.value}
+                          {(waiting || attribute.bonus) ? <sup className={`absolute left-full top-0 ml-px text-[0.5625rem] font-semibold ${waiting ? 'text-status-warning' : 'text-entity-race'}`}>{waiting ? 'new' : `${attribute.bonus > 0 ? '+' : '−'}${Math.abs(attribute.bonus)}`}</sup> : null}
+                        </span>
+                      )}
                   </div>
-                  <span className="text-xs text-text-subtle">
-                    {attribute.bonus
-                      ? <>Base {attribute.base}, {attribute.bonus > 0 ? '+' : '−'}{Math.abs(attribute.bonus)} from {attribute.bonusFromId
-                        ? <button type="button" onClick={() => onOpen?.(attribute.bonusFromId)} className="font-medium text-text-secondary hover:text-text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">{attribute.bonusFromName}</button>
-                        : attribute.bonusFromName}</>
-                      : `Base ${attribute.base}`}
-                  </span>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+            {!editing && progress.attributes.length > TRAITS_SHOWN && (
+              <button type="button" onClick={() => setShowAllTraits(value => !value)} className="self-start whitespace-nowrap text-xs font-medium text-text-muted hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
+                {showAllTraits ? 'Show fewer' : `Show ${progress.attributes.length - TRAITS_SHOWN} more attributes`}
+              </button>
+            )}
           </div>
         )}
 
         {resources.length > 0 && (
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
             {resources.map(resource => {
               const parts = resource.parts;
               const adjustment = editing ? Number(draft.adjustments[resource.definitionId]) || 0 : parts.adjustment;
@@ -270,16 +285,17 @@ export default function WorldbuildRoleplayResources({ workspaceId, entity, entit
               return (
                 <div key={resource.definitionId} className="flex flex-col gap-2 rounded-control border border-border-subtle bg-surface-canvas/40 p-3">
                   <div className="flex items-center gap-2">
+                    <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border" style={{ color: resource.color, borderColor: `color-mix(in srgb, ${resource.color} 35%, transparent)`, backgroundColor: `color-mix(in srgb, ${resource.color} 13%, transparent)` }}><Gauge className="h-3.5 w-3.5" /></span>
                     <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-semibold text-text-primary">{resource.name}</span>
                     {editing
                       ? <SheetNumber ariaLabel={`${resource.name} current value`} value={draft.resources[resource.definitionId]} min={resource.minimum} max={maximum} integer={false} className="h-8 w-16 text-[0.8125rem]" onChange={value => setPart('resources', resource.definitionId, value)} />
-                      : <span className="text-[0.8125rem] tabular-nums text-text-primary">{format(resource.current)}</span>}
+                      : <span className="text-[0.9375rem] font-bold tabular-nums text-text-primary">{format(resource.current)}</span>}
                     <span className="shrink-0 text-xs tabular-nums text-text-subtle">/ {format(maximum)}{waiting && !editing && <span className="ml-1 text-status-warning">→ {format(maximum + waiting.maximumDelta)}</span>}</span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-surface-hover/70" role="progressbar" aria-label={resource.name} aria-valuemin={resource.minimum} aria-valuemax={maximum} aria-valuenow={current}>
                     <div className="h-full rounded-full transition-[width]" style={{ width: `${percent(current, resource.minimum, maximum)}%`, backgroundColor: resource.color }} />
                   </div>
-                  <div className="flex min-h-5 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-text-subtle">
+                  <div className={`flex min-h-6 items-center gap-x-1.5 gap-y-1 text-xs text-text-subtle ${editing ? 'flex-wrap' : 'min-w-0 flex-nowrap overflow-hidden'}`}>
                     {editing ? (
                       <>
                         <label className="flex items-center gap-2">
@@ -311,8 +327,9 @@ export default function WorldbuildRoleplayResources({ workspaceId, entity, entit
 
         {!editing && pending.length > 0 && (
           <div className="flex flex-col gap-2">
+            <div className="divide-y divide-status-warning/15 overflow-hidden rounded-control border border-status-warning/25 bg-status-warning/[0.04]">
             {pending.map(change => (
-              <div key={change.id} className="flex flex-wrap items-center gap-3 rounded-control border border-status-warning/25 bg-status-warning/[0.04] px-3.5 py-3">
+              <div key={change.id} className="flex flex-wrap items-center gap-3 px-3.5 py-2.5">
                 <div className="min-w-0 flex-1">
                   <span className="flex items-center gap-2 text-[0.8125rem] font-semibold text-text-primary">
                     {describePending(change)}
@@ -324,6 +341,7 @@ export default function WorldbuildRoleplayResources({ workspaceId, entity, entit
                 <Button variant="ghost" size="sm" icon={Check} onClick={() => resolve(change, 'approved')}>Approve</Button>
               </div>
             ))}
+            </div>
             <p className="text-xs text-text-subtle">The same change waits in Narrative State. With Automatic it applies at once and shows in History.</p>
           </div>
         )}
@@ -364,19 +382,19 @@ function MaximumParts({ resource, levels, entities, onOpen, workspaceId, entityI
       .filter(entry => entry.area === 'resource' && entry.refId === resource.definitionId && entry.maximumDelta && entry.status === 'applied'));
   };
   const groupChip = group && (
-    <button type="button" onClick={() => onOpen?.(group.id)} className="inline-flex min-h-5 items-center gap-1.5 rounded-full border border-border-subtle bg-surface-hover/35 px-2 text-xs font-medium text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
-      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${meta(group.type).dot || 'bg-text-subtle'}`} />{group.canonicalName}
+    <button type="button" onClick={() => onOpen?.(group.id)} className="inline-flex min-h-5 min-w-0 max-w-[10rem] shrink items-center gap-1.5 whitespace-nowrap rounded-full border border-border-subtle bg-surface-hover/35 px-2 text-xs font-medium text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
+      <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta(group.type).dot || 'bg-text-subtle'}`} /><span className="truncate">{group.canonicalName}</span>
     </button>
   );
   return (
     <>
       {parts.baseFromGroup && groupChip ? <>{groupChip}<span className="tabular-nums">{format(parts.base)}</span></> : <span className="tabular-nums">{format(parts.base)} base</span>}
-      {levels && parts.levelBonus !== 0 && <span className="tabular-nums">· {signed(parts.levelBonus)} levels</span>}
+      {levels && parts.levelBonus !== 0 && <><span aria-hidden="true">·</span><span className="whitespace-nowrap tabular-nums" data-tooltip={`From level ${parts.level}`}>{signed(parts.levelBonus)}</span></>}
       {parts.adjustment !== 0 && (
         <>
           <span aria-hidden="true">·</span>
           <button ref={anchorRef} type="button" aria-expanded={open} onClick={toggle} className="rounded-sm font-semibold tabular-nums text-text-secondary underline decoration-dotted underline-offset-2 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
-            {signed(parts.adjustment)} adjusted
+            {signed(parts.adjustment)}
           </button>
           <Popover anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} matchAnchorWidth={false} maxHeight={320} className="w-80 border-border-default bg-surface-panel-muted p-3.5 shadow-black/60">
             <div className="flex flex-col gap-1.5 text-[0.8125rem]">

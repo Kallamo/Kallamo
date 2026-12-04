@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Gamepad2, MoreHorizontal, Pencil, Plus, Sprout, Trash2, X } from 'lucide-react';
+import { ArrowUpToLine, ChevronsUp, Gamepad2, MoreHorizontal, Pencil, Plus, RefreshCw, Sprout, Trash2, TrendingUp, Users, X } from 'lucide-react';
 import Button from '../../../components/ui/Button';
 import Checkbox from '../../../components/ui/Checkbox';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
@@ -10,13 +10,10 @@ import SearchableSelect from '../../../components/ui/SearchableSelect';
 import SegmentedControl from '../../../components/ui/SegmentedControl';
 import { Menu, MenuItem, MenuSeparator } from '../../../components/ui/Menu';
 import { meta } from '../../worldbuild/worldbuildConfig';
-import { ChoiceCard, ConfigSection, FieldLabel, Help, formatNumber, formatSigned } from '../ConfigParts';
+import { DialogFooter, DialogLabel, EmptyRules, Help, RuleToken, formatNumber } from '../ConfigParts';
+import { AiCheck, AiLane, AiPolicyPart, AiRulesPart, RulesCard, RulesIntro } from './RulesParts';
 import ResizableTextarea from '../../../components/ui/ResizableTextarea';
 
-const MODES = [
-  { value: 'off', title: 'Off', description: 'No growth. Only resources like HP change.' },
-  { value: 'levels', title: 'Levels and attributes', description: 'XP raises a level. The AI raises attributes when the story earns it.' }
-];
 const GROWTH_OPTIONS = [
   { value: 'same', label: 'Needs the same' },
   { value: 'add', label: 'Needs more by' },
@@ -40,7 +37,7 @@ function xpExample(xp) {
 }
 
 /** How characters grow: one style per campaign, who grows, and the rules the AI follows. */
-export default function ProgressionSection({ sectionRef, workspaceId, api, showToast, progression, traits, definitions, groups, names, onChanged, embedded = false }) {
+export default function ProgressionSection({ workspaceId, api, showToast, progression, traits, groups, names, onChanged }) {
   const [config, setConfigState] = useState(progression.config);
   const configRef = useRef(progression.config);
   const setConfig = next => {
@@ -49,6 +46,7 @@ export default function ProgressionSection({ sectionRef, workspaceId, api, showT
     setConfigState(value);
   };
   const [traitDraft, setTraitDraft] = useState(null);
+  const [editingXp, setEditingXp] = useState(false);
   const [deletingTrait, setDeletingTrait] = useState(null);
   useEffect(() => setConfig(progression.config), [progression.config]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -91,99 +89,84 @@ export default function ProgressionSection({ sectionRef, workspaceId, api, showT
     await onChanged();
   };
 
-  const growing = definitions.filter(definition => definition.growthPerLevel);
+
+  const on = mode !== 'off';
+  const turnOn = enabled => persist({ mode: enabled ? 'levels' : 'off' });
 
   return (
-    <ConfigSection
-      id="progression"
-      sectionRef={sectionRef}
-      embedded={embedded}
-      icon={Sprout}
-      title="Progression"
-      description="How characters grow over the campaign: XP raises their level, and the AI raises attributes when the story earns it."
-    >
-      <div className="flex flex-col gap-5">
-        <div role="radiogroup" aria-label="Progression style" className="grid gap-2.5 md:grid-cols-2">
-          {MODES.map(option => (
-            <ChoiceCard key={option.value} name="progression-mode" selected={mode === option.value} onSelect={() => persist({ mode: option.value })} title={option.title} description={option.description} />
-          ))}
-        </div>
+    <section aria-label="Progression">
+      <RulesIntro title="Progression" text="XP raises a character's level, and attributes rise when the story earns it." enabled={on} onToggle={turnOn} />
+      {!on ? (
+        <EmptyRules icon={ChevronsUp} title="Progression is off" text="No levels and no XP. Resources still change, and you can turn this on whenever the campaign needs it." action={<Button variant="primary" size="sm" onClick={() => turnOn(true)}>Turn on progression</Button>} />
+      ) : (
+        <>
+          <AiLane
+            policy={config.policy}
+            onPolicy={policy => saveConfig({ policy })}
+            perms={[
+              { on: true, label: 'Adds XP' },
+              { on: !config.xp.aiOnlyAdds, label: 'Takes XP' },
+              { on: config.attributes.aiRaises, label: 'Raises attributes' },
+              { on: config.attributes.aiLowers, label: 'Lowers attributes' }
+            ]}
+          >
+            <AiPolicyPart value={config.policy} onChange={policy => saveConfig({ policy })} />
+            <AiRulesPart title="The AI may">
+              <AiCheck checked={!config.xp.aiOnlyAdds} onChange={value => saveConfig({ xp: { ...config.xp, aiOnlyAdds: !value } })} label="Take XP away" help="Off, it only adds. You can still take XP on the sheet." />
+              <AiCheck checked={config.attributes.aiRaises} onChange={aiRaises => saveConfig({ attributes: { ...config.attributes, aiRaises } })} label="Raise attributes" help="Training, a hard-won fight, a new level. One point at a time, and it says why." />
+              <AiCheck checked={config.attributes.aiLowers} onChange={aiLowers => saveConfig({ attributes: { ...config.attributes, aiLowers } })} label="Lower attributes" help="For lasting injuries, curses or age." />
+            </AiRulesPart>
+            <AiRulesPart title="When to give XP" aside="optional">
+              <ResizableTextarea aria-label="When to give XP" storageKey="rules-xp-guidance" value={config.xp.guidance} onChange={event => draftXp({ guidance: event.target.value })} onBlur={commit} placeholder="Winning fights, finishing quests and clever solutions. About 50 for a small win, 300 for a quest." />
+            </AiRulesPart>
+            {config.attributes.aiRaises && (
+              <AiRulesPart title="When attributes go up" aside="optional">
+                <ResizableTextarea aria-label="When attributes go up" storageKey="rules-attribute-guidance" value={config.attributes.guidance} onChange={event => draftAttributes({ guidance: event.target.value })} onBlur={commit} placeholder="Only after weeks of focused training or a fight that pushed them to the limit." />
+                <Help>Empty uses the general rule: lasting training, a hard-won lesson or a breakthrough.</Help>
+              </AiRulesPart>
+            )}
+          </AiLane>
 
-        {mode !== 'off' && (
-          <>
-            <Block title="Who progresses">
-              <WhoProgresses progression={progression} groups={groups} names={names} onChange={setMembers} />
-            </Block>
-
-            <Block title="Experience">
-              <div className="flex flex-wrap items-end gap-x-3 gap-y-2.5">
-                <label className="flex w-40 flex-col gap-1">
-                  <span className="text-xs text-text-muted">Level 2 needs</span>
-                  <span className="field-input flex h-10 items-center gap-2 px-3"><NumberInput aria-label="XP for level 2" className="min-w-0 flex-1 bg-transparent text-sm tabular-nums outline-none" min={1} value={config.xp.firstGoal} onChange={firstGoal => draftXp({ firstGoal })} onBlur={commit} /><span className="text-xs text-text-subtle">XP</span></span>
-                </label>
-                <label className="flex min-w-0 flex-col gap-1">
-                  <span className="text-xs text-text-muted">Each next level</span>
-                  <SegmentedControl className="!flex-nowrap" label="How the goal grows" value={config.xp.growth} onChange={growth => saveConfig({ xp: { ...config.xp, growth } })} options={GROWTH_OPTIONS} />
-                </label>
-                {config.xp.growth !== 'same' ? (
-                  <NumberInput aria-label="How much it grows" className="field-input h-10 w-24 px-3 text-sm tabular-nums" min={0} integer={config.xp.growth === 'add'} value={config.xp.growthAmount} onChange={growthAmount => draftXp({ growthAmount })} onBlur={commit} />
-                ) : null}
-                <label className="flex w-28 flex-col gap-1">
-                  <span className="text-xs text-text-muted">Highest level</span>
-                  <MaxLevelInput value={config.xp.maxLevel} onCommit={maxLevel => saveConfig({ xp: { ...configRef.current.xp, maxLevel } })} />
-                </label>
-              </div>
-              <Help className="tabular-nums">{xpExample(config.xp)}</Help>
-              <Checkbox checked={config.xp.aiOnlyAdds} onChange={aiOnlyAdds => saveConfig({ xp: { ...config.xp, aiOnlyAdds } })} label="The AI only adds XP" />
-              <Help className="-mt-2 pl-8">It can never take XP away. You still can, on the sheet.</Help>
-              <div className="flex flex-col gap-1.5">
-                <FieldLabel>When to give XP</FieldLabel>
-                <ResizableTextarea storageKey="rules-xp-guidance" value={config.xp.guidance} onChange={event => draftXp({ guidance: event.target.value })} onBlur={commit} placeholder="Winning fights, finishing quests and clever solutions. About 50 for a small win, 300 for a quest." />
-              </div>
-            </Block>
-
-            <Block title="Attributes" aside="Numbers that describe what a character is good at.">
-              <TraitTable
-                traits={traits}
-                onEdit={trait => setTraitDraft(trait)}
-                onDelete={trait => setDeletingTrait(trait)}
-                onStart={(trait, initialValue) => saveTrait({ ...trait, initialValue })}
-              />
-              <Button variant="ghost" size="sm" icon={Plus} className="self-start" onClick={() => setTraitDraft({ name: '', description: '', initialValue: 10, minimum: 1, maximum: 20 })}>Add attribute</Button>
-              <div className="flex flex-col gap-2.5 rounded-card border border-border-subtle bg-surface-inset p-3.5">
-                <span className="text-[0.8125rem] font-semibold text-text-secondary">How attributes change</span>
-                <CheckRow checked={config.attributes.aiRaises} onChange={aiRaises => saveConfig({ attributes: { ...config.attributes, aiRaises } })} label="The AI raises them when the story earns it" help="Training, a hard-won fight, a new level. One point at a time, and it says why." />
-                {config.attributes.aiRaises && (
-                  <div className="flex flex-col gap-1.5 pl-8">
-                    <FieldLabel>When attributes go up</FieldLabel>
-                    <ResizableTextarea storageKey="rules-attribute-guidance" value={config.attributes.guidance} onChange={event => draftAttributes({ guidance: event.target.value })} onBlur={commit} placeholder="Only after weeks of focused training or a fight that pushed them to the limit. An ordinary fight does not count. Above 15, only rare milestones." />
-                    <Help>Leave it empty and the AI uses a general rule: lasting training, a hard-won lesson or a breakthrough.</Help>
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+            <RulesCard icon={TrendingUp} title="Experience" right={<Button variant="ghost" size="sm" onClick={() => setEditingXp(value => !value)}>{editingXp ? 'Done' : 'Edit'}</Button>}>
+              {editingXp ? (
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-wrap items-end gap-x-3 gap-y-2.5">
+                    <label className="flex w-36 flex-col gap-1">
+                      <span className="text-xs text-text-muted">Level 2 needs</span>
+                      <span className="field-input flex h-9 items-center gap-2 px-3"><NumberInput aria-label="XP for level 2" className="min-w-0 flex-1 bg-transparent text-sm tabular-nums outline-none" min={1} value={config.xp.firstGoal} onChange={firstGoal => draftXp({ firstGoal })} onBlur={commit} /><span className="text-xs text-text-subtle">XP</span></span>
+                    </label>
+                    <label className="flex w-28 flex-col gap-1">
+                      <span className="text-xs text-text-muted">Highest level</span>
+                      <MaxLevelInput value={config.xp.maxLevel} onCommit={maxLevel => saveConfig({ xp: { ...configRef.current.xp, maxLevel } })} />
+                    </label>
                   </div>
-                )}
-                <CheckRow checked={config.attributes.aiLowers} onChange={aiLowers => saveConfig({ attributes: { ...config.attributes, aiLowers } })} label="The AI can also lower them" help="For lasting injuries, curses or age. Off by default." />
-                <Help>You can change any attribute, level or XP on the character's sheet whenever you want.</Help>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-text-muted">Each next level</span>
+                    <SegmentedControl className="!flex-nowrap" label="How the goal grows" value={config.xp.growth} onChange={growth => saveConfig({ xp: { ...config.xp, growth } })} options={GROWTH_OPTIONS} />
+                    {config.xp.growth !== 'same' && <NumberInput aria-label="How much it grows" className="field-input h-9 w-24 px-3 text-sm tabular-nums" min={0} integer={config.xp.growth === 'add'} value={config.xp.growthAmount} onChange={growthAmount => draftXp({ growthAmount })} onBlur={commit} />}
+                  </div>
+                  <Help className="tabular-nums">{xpExample(config.xp)}</Help>
+                </div>
+              ) : (
+                <XpLadder xp={config.xp} />
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                <RuleToken icon={Plus}>{config.xp.growth === 'add' ? `${formatNumber(config.xp.growthAmount)} more each level` : config.xp.growth === 'multiply' ? `×${formatNumber(config.xp.growthAmount)} each level` : 'The same each level'}</RuleToken>
+                <RuleToken icon={ArrowUpToLine}>{config.xp.maxLevel ? `Highest level ${formatNumber(config.xp.maxLevel)}` : 'No highest level'}</RuleToken>
+                <RuleToken icon={RefreshCw}>Extra XP carries over</RuleToken>
               </div>
-            </Block>
+            </RulesCard>
 
-            <Block title="On each new level">
-              {growing.length > 0 ? (
-                <p className="text-[0.8125rem] leading-relaxed text-text-secondary">
-                  {growing.map((definition, index) => (
-                    <span key={definition.id}>
-                      {index ? ', ' : ''}
-                      <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[0.1875rem] align-[-0.0625rem]" style={{ backgroundColor: definition.color }} />
-                      {definition.name} <b className="font-semibold tabular-nums text-text-primary">{formatSigned(definition.growthPerLevel)}</b>{definition.refillOnLevelUp ? ' and refills' : ''}
-                    </span>
-                  ))}
-                </p>
-              ) : null}
-              <Help>How much each resource grows per level is set on the resource, in Resources. A race or species can grow differently.</Help>
-            </Block>
+            <WhoProgresses progression={progression} groups={groups} names={names} onChange={setMembers} />
+          </div>
 
-            <PolicyBlock label="How AI changes are applied" help="Covers XP and attribute changes. Review shows each one in Narrative State first." value={config.policy} onChange={policy => saveConfig({ policy })} />
-          </>
-        )}
-      </div>
+          <RulesCard className="mt-3" icon={Sprout} title="Attributes" count={traits.length || null} right={<Button variant="ghost" size="sm" icon={Plus} onClick={() => setTraitDraft({ name: '', description: '', initialValue: 10, minimum: 1, maximum: 20 })}>Add attribute</Button>}>
+            <TraitTable traits={traits} onEdit={trait => setTraitDraft(trait)} onDelete={trait => setDeletingTrait(trait)} />
+            <Help>Any attribute, level or XP can be changed on the character's sheet. How much a resource grows per level is set on the resource.</Help>
+          </RulesCard>
+        </>
+      )}
 
       {traitDraft && <TraitModal initial={traitDraft} onCancel={() => setTraitDraft(null)} onSave={saveTrait} />}
       {deletingTrait && (
@@ -198,7 +181,27 @@ export default function ProgressionSection({ sectionRef, workspaceId, api, showT
           onClose={() => setDeletingTrait(null)}
         />
       )}
-    </ConfigSection>
+    </section>
+  );
+}
+
+/** The XP each of the next levels needs, as rising steps. */
+function XpLadder({ xp }) {
+  const last = xp.maxLevel ? Math.min(5, xp.maxLevel) : 5;
+  const steps = [];
+  for (let level = 2; level <= last; level += 1) steps.push({ level, xp: grow(xp.firstGoal, xp.growth, xp.growthAmount, level - 2) });
+  const top = Math.max(...steps.map(step => step.xp), 1);
+  return (
+    <div className="flex h-32 items-end gap-2 px-1" role="img" aria-label={xpExample(xp)}>
+      {steps.map((step, index) => (
+        <div key={step.level} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+          <span className="text-[0.6875rem] tabular-nums text-text-muted">{index ? '+' : ''}{formatNumber(step.xp)}</span>
+          <div className="w-full rounded-t-md rounded-b-sm bg-gradient-to-b from-accent/55 to-accent/15" style={{ height: `${Math.round(24 + (step.xp / top) * 58)}px` }} />
+          <span className="whitespace-nowrap text-xs text-text-secondary">Lv {step.level}</span>
+        </div>
+      ))}
+      {(!xp.maxLevel || xp.maxLevel > last) && <div className="flex-1 pb-6 text-center text-text-subtle">…</div>}
+    </div>
   );
 }
 
@@ -213,11 +216,12 @@ const PROGRESS_WORDING = {
   label: 'Who progresses',
   included: 'Progresses',
   everyone: count => `Every character and specific being grows: ${count} now, and anyone created later. The AI only hears about those in the scene or named in the turn.`,
-  chosen: count => `${count > 1 ? `${count} characters progress. ` : ''}Add one character, or every member of a race or species. Everyone else is a fixed NPC: no level, no XP, nothing sent to the AI about it.`,
+  chosen: count => `${count} ${count === 1 ? 'character progresses' : 'characters progress'}. Everyone else stays as they are, and the AI is told nothing about it.`,
   noPlayer: 'Choose a player character in Configuration, Scene. They always progress.'
 };
 
 /** The player always grows; everyone else through a line. Skills reuse it for who learns. */
+// The card of its own: the Chosen or Everyone switch sits in the header, so the body holds only who.
 export function WhoProgresses({ progression, groups, names, onChange, wording = PROGRESS_WORDING }) {
   const [adding, setAdding] = useState(false);
   const members = progression.members || [];
@@ -252,17 +256,20 @@ export function WhoProgresses({ progression, groups, names, onChange, wording = 
     const index = key.indexOf(':');
     onChange([...members, { targetType: key.slice(0, index), targetId: key.slice(index + 1) }]);
   };
-  const chip = 'inline-flex h-7 items-center gap-1.5 rounded-control bg-tint/[0.06] pl-2.5 text-[0.8125rem] text-text-primary';
+  const chip = 'inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border border-border-subtle bg-tint/[0.04] pl-2.5 text-[0.8125rem] text-text-primary';
+
+  const scopeControl = (
+    <SegmentedControl
+      className="shrink-0 !flex-nowrap"
+      label={wording.label}
+      value={everyone ? 'everyone' : 'chosen'}
+      onChange={value => onChange(value === 'everyone' ? [...members, { targetType: 'everyone', targetId: '' }] : members.filter(member => member.targetType !== 'everyone'))}
+      options={[{ value: 'chosen', label: 'Chosen' }, { value: 'everyone', label: 'Everyone' }]}
+    />
+  );
 
   return (
-    <>
-      <SegmentedControl
-        className="self-start"
-        label={wording.label}
-        value={everyone ? 'everyone' : 'chosen'}
-        onChange={value => onChange(value === 'everyone' ? [...members, { targetType: 'everyone', targetId: '' }] : members.filter(member => member.targetType !== 'everyone'))}
-        options={[{ value: 'chosen', label: 'Only who I choose' }, { value: 'everyone', label: 'Everyone' }]}
-      />
+    <RulesCard icon={Users} title={wording.label} right={scopeControl}>
       {everyone ? (
         <Help>{wording.everyone(count)}</Help>
       ) : (
@@ -271,8 +278,8 @@ export function WhoProgresses({ progression, groups, names, onChange, wording = 
             {player && (
               <span className={`${chip} pr-2.5`}>
                 <span aria-hidden="true" className={`h-2 w-2 rounded-full ${meta(actorType.get(player) || 'Characters').dot}`} />
-                {names.get(player) || 'Unknown'}
-                <span className="inline-flex items-center gap-1 text-xs text-text-subtle"><Gamepad2 aria-hidden="true" className="h-3.5 w-3.5" />You play them</span>
+                <span className="max-w-[10rem] truncate">{names.get(player) || 'Unknown'}</span>
+                <Gamepad2 aria-hidden="true" className="h-3.5 w-3.5 text-text-subtle" data-tooltip="You play them" />
               </span>
             )}
             {lines.map(member => {
@@ -280,15 +287,15 @@ export function WhoProgresses({ progression, groups, names, onChange, wording = 
               return (
                 <span key={lineKey(member)} className={`${chip} pr-1`}>
                   <span aria-hidden="true" className={`h-2 w-2 rounded-full ${view.dot}`} />
-                  {view.name}
-                  {view.kind && <span className="text-xs text-text-subtle">whole {view.kind.toLowerCase()}</span>}
+                  <span className="max-w-[10rem] truncate">{view.name}</span>
+                  {view.kind && <span className="text-xs text-text-subtle">· whole {view.kind.toLowerCase()}</span>}
                   <button type="button" onClick={() => onChange(members.filter(item => lineKey(item) !== lineKey(member)))} aria-label={`Remove ${view.name}`} className="inline-flex h-5 w-5 items-center justify-center rounded text-text-subtle hover:bg-tint/10 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"><X aria-hidden="true" className="h-3.5 w-3.5" /></button>
                 </span>
               );
             })}
             {adding ? (
               <SearchableSelect
-                className="w-80"
+                className="w-full sm:w-72"
                 value=""
                 onChange={add}
                 onClose={() => setAdding(false)}
@@ -300,7 +307,7 @@ export function WhoProgresses({ progression, groups, names, onChange, wording = 
                 autoOpen
               />
             ) : (
-              <button type="button" onClick={() => setAdding(true)} className="inline-flex h-7 items-center gap-1 rounded-control border border-dashed border-border-default px-2.5 text-xs font-semibold text-text-muted hover:border-border-strong hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
+              <button type="button" onClick={() => setAdding(true)} className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-border-default px-2.5 text-xs font-semibold text-text-muted hover:border-border-strong hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
                 <Plus aria-hidden="true" className="h-3.5 w-3.5" />Add
               </button>
             )}
@@ -309,7 +316,7 @@ export function WhoProgresses({ progression, groups, names, onChange, wording = 
         </>
       )}
       {!player && <p className="text-xs text-status-warning">{wording.noPlayer}</p>}
-    </>
+    </RulesCard>
   );
 }
 
@@ -336,11 +343,11 @@ function MaxLevelInput({ value, onCommit }) {
   );
 }
 
-export function Block({ title, aside, children }) {
+export function Block({ title, aside, icon: Icon, children }) {
   return (
     <div className="flex flex-col gap-3 border-t border-border-subtle pt-5">
       <div className="flex flex-wrap items-baseline gap-x-2.5">
-        <h3 className="flex-1 text-sm font-semibold text-text-primary">{title}</h3>
+        <h3 className="flex flex-1 items-center gap-2 text-sm font-semibold text-text-primary">{Icon && <Icon aria-hidden="true" className="h-3.5 w-3.5 self-center text-text-muted" />}{title}</h3>
         {aside && <Help>{aside}</Help>}
       </div>
       {children}
@@ -369,39 +376,49 @@ export function PolicyBlock({ label, help, value, onChange }) {
   );
 }
 
-const TRAIT_COLUMNS = 'grid-cols-[9rem_4.5rem_5.5rem_minmax(0,1fr)_2rem]';
+// A stat block: every number sits under its own column name, so none of them needs explaining.
+// Below 36rem the meaning drops under the name and the numbers keep their columns.
+const TRAIT_GRID = 'grid grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_3.25rem_2rem] gap-x-2 @min-[36rem]:grid-cols-[7.5rem_4rem_4rem_4rem_minmax(0,1fr)_2rem] @min-[36rem]:gap-x-3';
+const TRAIT_HEAD = 'text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-text-subtle';
 
-function TraitTable({ traits, onEdit, onDelete, onStart }) {
+function TraitTable({ traits, onEdit, onDelete }) {
   if (!traits.length) {
-    return <p className="rounded-card border border-dashed border-border-subtle px-4 py-5 text-center text-[0.8125rem] text-text-muted">No attributes yet.</p>;
+    return <p className="rounded-control border border-dashed border-border-subtle px-4 py-5 text-center text-[0.8125rem] text-text-muted">No attributes yet. Strength, Agility, Intellect or whatever this world measures.</p>;
   }
   return (
-    <div className="overflow-hidden rounded-card border border-border-subtle bg-surface-inset">
-      <div className={`grid ${TRAIT_COLUMNS} items-center gap-3 bg-tint/[0.025] py-2 pl-3.5 pr-2 text-xs font-semibold text-text-subtle`}>
-        <span>Attribute</span>
-        <span>Starts at</span>
-        <span>Range</span>
-        <span>What it means to the AI</span>
-        <span />
+    <div className="@container">
+      <div className="divide-y divide-border-subtle overflow-hidden rounded-control border border-border-subtle">
+        <div className={`${TRAIT_GRID} items-center bg-tint/[0.025] py-2 pl-3 pr-1.5`}>
+          <span className={TRAIT_HEAD}>Attribute</span>
+          <span className={`${TRAIT_HEAD} text-center`}>Starts</span>
+          <span className={`${TRAIT_HEAD} text-center`}>Lowest</span>
+          <span className={`${TRAIT_HEAD} text-center`}>Highest</span>
+          <span className={`${TRAIT_HEAD} hidden @min-[36rem]:block`}>What it means</span>
+          <span />
+        </div>
+        {traits.map(trait => <TraitRow key={trait.id} trait={trait} onEdit={() => onEdit(trait)} onDelete={() => onDelete(trait)} />)}
       </div>
-      {traits.map(trait => (
-        <TraitRow key={trait.id} trait={trait} onEdit={() => onEdit(trait)} onDelete={() => onDelete(trait)} onStart={value => onStart(trait, value)} />
-      ))}
     </div>
   );
 }
 
-function TraitRow({ trait, onEdit, onDelete, onStart }) {
+function TraitRow({ trait, onEdit, onDelete }) {
   const [open, setOpen] = useState(false);
   const anchorRef = useRef(null);
-  const startRef = useRef(trait.initialValue);
+  const meaning = trait.description || 'No meaning for the AI yet';
   return (
-    <div className={`grid ${TRAIT_COLUMNS} items-center gap-3 border-t border-border-subtle py-1.5 pl-3.5 pr-2`}>
-      <span className="truncate text-[0.8125rem] font-semibold text-text-secondary">{trait.name}</span>
-      <NumberInput aria-label={`${trait.name} starts at`} className="field-input h-8 px-2 text-right text-[0.8125rem] tabular-nums" min={trait.minimum} max={trait.maximum} value={trait.initialValue} onChange={value => { startRef.current = value; }} onBlur={() => { if (startRef.current !== trait.initialValue) onStart(startRef.current); }} />
-      <span className="text-xs tabular-nums text-text-muted">{formatNumber(trait.minimum)} to {formatNumber(trait.maximum)}</span>
-      <span className="truncate text-xs text-text-muted" data-tooltip={trait.description?.length > 70 ? trait.description : undefined}>{trait.description || '—'}</span>
-      <IconButton ref={anchorRef} icon={MoreHorizontal} size="sm" label={`${trait.name} actions`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)} />
+    <div className={`${TRAIT_GRID} items-center gap-y-0.5 py-2 pl-3 pr-1.5`}>
+      <span className="truncate text-[0.8125rem] font-semibold text-text-primary">{trait.name}</span>
+      <span className="text-center text-sm font-semibold tabular-nums text-text-primary">{formatNumber(trait.initialValue)}</span>
+      <span className="text-center text-[0.8125rem] tabular-nums text-text-muted">{formatNumber(trait.minimum)}</span>
+      <span className="text-center text-[0.8125rem] tabular-nums text-text-muted">{formatNumber(trait.maximum)}</span>
+      <span
+        className={`col-span-4 row-start-2 min-w-0 truncate text-xs @min-[36rem]:col-span-1 @min-[36rem]:row-start-auto ${trait.description ? 'text-text-muted' : 'text-text-disabled'}`}
+        data-tooltip={trait.description?.length > 70 ? trait.description : undefined}
+      >{meaning}</span>
+      <span className="col-start-5 row-start-1 @min-[36rem]:col-start-auto @min-[36rem]:row-start-auto">
+        <IconButton ref={anchorRef} icon={MoreHorizontal} size="sm" label={`${trait.name} actions`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)} />
+      </span>
       <Menu anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} label={`${trait.name} actions`} className="w-48">
         <MenuItem icon={Pencil} label="Edit" onSelect={() => { setOpen(false); onEdit(); }} />
         <MenuSeparator />
@@ -415,36 +432,40 @@ function TraitModal({ initial, onCancel, onSave }) {
   const [draft, setDraft] = useState(initial);
   const [saving, setSaving] = useState(false);
   const set = patch => setDraft(current => ({ ...current, ...patch }));
-  const valid = draft.name?.trim() && Number(draft.maximum) > Number(draft.minimum)
-    && Number(draft.initialValue) >= Number(draft.minimum) && Number(draft.initialValue) <= Number(draft.maximum);
+  const hint = !draft.name?.trim() ? 'Name it to save.'
+    : !(Number(draft.maximum) > Number(draft.minimum)) ? 'The lowest must be below the highest.'
+      : Number(draft.initialValue) < Number(draft.minimum) || Number(draft.initialValue) > Number(draft.maximum) ? 'It must start inside its range.' : '';
   const submit = async event => {
     event.preventDefault();
+    if (hint) return;
     setSaving(true);
     try { await onSave(draft); } finally { setSaving(false); }
   };
   return (
-    <Modal title={initial.id ? `Edit ${initial.name}` : 'New attribute'} icon={Sprout} iconClassName="text-text-secondary" onClose={() => { if (!saving) onCancel(); }} size="md">
-      <form onSubmit={submit} className="flex flex-col gap-4 px-6 py-5">
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[0.8125rem] font-semibold text-text-secondary">Name</span>
-          <input autoFocus className="field-input h-10 px-3 text-sm" value={draft.name || ''} onChange={event => set({ name: event.target.value })} placeholder="Strength" />
-        </label>
-        <div className="grid grid-cols-3 gap-2.5">
-          {[['initialValue', 'Starts at'], ['minimum', 'Lowest'], ['maximum', 'Highest']].map(([field, label]) => (
-            <label key={field} className="flex flex-col gap-1">
-              <span className="text-xs text-text-muted">{label}</span>
-              <NumberInput className="field-input h-10 px-3 text-sm tabular-nums" value={draft[field]} onChange={value => set({ [field]: value })} />
-            </label>
-          ))}
+    <Modal title={initial.id ? `Edit ${initial.name}` : 'New attribute'} subtitle="A number that says what a character is good at" icon={Sprout} iconClassName="text-text-secondary" onClose={() => { if (!saving) onCancel(); }} size="lg">
+      <form onSubmit={submit} className="flex flex-col">
+        <div className="flex flex-col gap-4 px-6 py-5">
+          <div className="flex flex-col gap-1.5">
+            <DialogLabel htmlFor="trait-name">Name</DialogLabel>
+            <input id="trait-name" autoFocus className="field-input h-10 px-3 text-sm" value={draft.name || ''} onChange={event => set({ name: event.target.value })} placeholder="Strength" />
+          </div>
+          <div className="grid grid-cols-3 gap-2.5">
+            {[['minimum', 'Lowest'], ['maximum', 'Highest'], ['initialValue', 'Starts at']].map(([field, label]) => (
+              <label key={field} className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-text-muted">{label}</span>
+                <NumberInput className="field-input h-10 px-3 text-sm tabular-nums" value={draft[field]} onChange={value => set({ [field]: value })} />
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <DialogLabel>What it means to the AI</DialogLabel>
+            <ResizableTextarea aria-label="What it means to the AI" storageKey="rules-attribute-meaning" value={draft.description || ''} onChange={event => set({ description: event.target.value })} placeholder="Lifting, forcing doors, melee damage." />
+          </div>
         </div>
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[0.8125rem] font-semibold text-text-secondary">What it means to the AI</span>
-          <ResizableTextarea storageKey="rules-attribute-meaning" value={draft.description || ''} onChange={event => set({ description: event.target.value })} placeholder="Lifting, forcing doors, melee damage." />
-        </label>
-        <div className="flex justify-end gap-2 pt-1">
+        <DialogFooter hint={hint}>
           <Button type="button" variant="ghost" disabled={saving} onClick={onCancel}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={saving} disabled={!valid}>{initial.id ? 'Save' : 'Add attribute'}</Button>
-        </div>
+          <Button type="submit" variant="primary" loading={saving} disabled={Boolean(hint)}>{initial.id ? 'Save' : 'Add attribute'}</Button>
+        </DialogFooter>
       </form>
     </Modal>
   );
