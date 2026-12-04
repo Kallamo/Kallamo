@@ -1632,6 +1632,8 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
           error={connectionError}
           saving={savingConnection}
           ready={canSaveApi}
+          subject={[apiName.trim(), provider.label].filter(Boolean).join(' · ')}
+          blockedReason={!apiName.trim() ? 'Give the connection a name to save.' : !modelsToSave.length ? 'Add at least one model to save.' : ''}
           onReset={resetConnectionForm}
           onSave={handleSaveApi}
           saveTour="create-connection"

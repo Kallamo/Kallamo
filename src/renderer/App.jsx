@@ -384,14 +384,21 @@ function MainLayout() {
 
   useEffect(() => {
     const globalTooltip = document.createElement('div');
-    globalTooltip.className = 'fixed hidden max-w-[16rem] rounded-card border border-border-default bg-surface-panel-muted px-3 py-2 text-xs leading-snug text-text-secondary shadow-overlay z-[100000] pointer-events-none transition-opacity duration-150 opacity-0';
+    globalTooltip.className = 'fixed hidden max-w-[16rem] whitespace-pre-line rounded-card border border-border-default bg-surface-panel-muted px-3 py-2 text-xs leading-relaxed text-text-secondary shadow-overlay z-[100000] pointer-events-none transition-opacity duration-150 opacity-0';
     document.body.appendChild(globalTooltip);
 
     const handleMouseOver = (e) => {
       const target = e.target.closest('[data-tooltip]');
       if (!target) return;
 
-      globalTooltip.textContent = target.getAttribute('data-tooltip');
+      const text = target.getAttribute('data-tooltip') || '';
+      const body = document.createElement('span');
+      body.className = 'line-clamp-[12]';
+      body.textContent = text;
+      globalTooltip.replaceChildren(body);
+      // A long text widens the box into a short paragraph instead of a narrow column,
+      // and stops after twelve lines so it never runs past the window.
+      globalTooltip.style.maxWidth = text.length > 360 ? '30rem' : text.length > 120 ? '24rem' : '16rem';
       globalTooltip.classList.remove('hidden');
 
       const tooltipHeight = globalTooltip.offsetHeight;
@@ -403,6 +410,7 @@ function MainLayout() {
       let left = rect.left + (rect.width / 2) - (tooltipWidth / 2);
 
       if (top < 10) top = rect.bottom + 8;
+      if (top + tooltipHeight > window.innerHeight - 10) top = Math.max(10, window.innerHeight - tooltipHeight - 10);
       if (left < 10) left = 10;
       if (left + tooltipWidth > window.innerWidth - 10) left = window.innerWidth - tooltipWidth - 10;
 
