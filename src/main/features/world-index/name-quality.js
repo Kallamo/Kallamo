@@ -81,7 +81,8 @@ function readData(entity) {
 
 const contentKey = name => {
   const tokens = tokensOf(foldText(name));
-  const content = tokens.filter(token => [...token].length >= 4);
+  // Numbers tell names apart: "Room 1" and "Room 3" are two rooms.
+  const content = tokens.filter(token => [...token].length >= 4 || /\p{N}/u.test(token));
   return (content.length ? content : tokens).sort().join(' ');
 };
 
