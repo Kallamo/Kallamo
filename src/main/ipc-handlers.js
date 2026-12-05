@@ -7094,6 +7094,12 @@ try {
   log.error('[Onboarding] Adding the narrator profiles failed:', error);
 }
 try {
+  const dated = getEvenwellOnboarding().ensureStoryDatesOnce();
+  if (dated.length) console.log(`[Onboarding] Dated ${dated.reduce((sum, item) => sum + item.count, 0)} Evenwell entries.`);
+} catch (error) {
+  log.error('[Onboarding] Dating Evenwell entries failed:', error);
+}
+try {
   const adopted = getEvenwellOnboarding().adoptOrigins();
   if (adopted.length) console.log(`[Onboarding] Recorded where ${adopted.length} Evenwell ${adopted.length === 1 ? 'story' : 'stories'} came from.`);
 } catch (error) {

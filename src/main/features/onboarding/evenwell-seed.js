@@ -8,6 +8,7 @@ const SEEDED_BY = require('../../../shared/seed-provenance.json');
 const PACKAGE_PATH = path.join(__dirname, '..', '..', '..', 'assets', 'onboarding', 'evenwell.klwb');
 const SEEDED_KEY = 'onboarding_evenwell_seeded';
 const NARRATORS_KEY = 'narrator_profiles_seeded';
+const DATES_KEY = 'onboarding_evenwell_story_dates';
 const SCOPE = 'onboarding';
 const STAGES = new Set(['intro', 'own-character', 'playing']);
 
@@ -17,6 +18,8 @@ const { adoptPackageOrigin } = require('../worldbuild/package-adoption');
 // Rooms a world seeded on 2.0.0-beta.1 does not have, so adoption leaves them out of its base.
 const ADDED_AFTER_BETA_1 = ['The Common Room', 'The Kitchen', 'The Gallery', 'Room 1', 'Room 2', 'Room 3', 'Room 4', 'Room 5', 'Room 6']
   .map(name => ({ type: 'Locations', name }));
+// Memories the package moved to another day. Any other dated memory keeps the day it has.
+const MOVED_MEMORIES = [{ from: { year: 50, month: 11, day: 5 }, to: { year: 50, month: 11, day: 7 } }];
 const { markPending, clearPending } = require('../workspace/pending-workspaces');
 
 const newId = prefix => `${prefix}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
@@ -123,6 +126,78 @@ function createEvenwellOnboarding({ db, readPackage, importPayload, roleplay, ca
       db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')").run(NARRATORS_KEY);
     })();
     return missing.map(profile => profile.name);
+  }
+
+  // Evenwell worlds seeded before Facts and memories had story days. Once per install, each entry
+  // still as the package wrote it takes the package's day.
+  function ensureStoryDatesOnce() {
+    if (db.prepare('SELECT value FROM settings WHERE key = ?').get(DATES_KEY)) return [];
+    const workspaces = worldbuildData ? storyWorkspaces() : [];
+    const updated = [];
+    if (workspaces.length) {
+      const payload = readPackage(PACKAGE_PATH);
+      for (const workspaceId of workspaces) {
+        try {
+          const count = applyStoryDates(workspaceId, payload);
+          if (count) updated.push({ workspaceId, count });
+        } catch (error) {
+          console.warn('[Onboarding] An Evenwell story kept its undated entries:', error.message);
+        }
+      }
+    }
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')").run(DATES_KEY);
+    return updated;
+  }
+
+  const storyWorkspaces = () => db.prepare('SELECT workspaceId, valueJson FROM workspace_ui_state WHERE scope = ?').all(SCOPE)
+    .filter(row => { try { return JSON.parse(row.valueJson)?.story === story.STORY_ID; } catch { return false; } })
+    .map(row => row.workspaceId);
+
+  const sameDay = (left, right) => Boolean(left && right) && left.year === right.year && left.month === right.month && left.day === right.day;
+
+  function applyStoryDates(workspaceId, payload) {
+    const datedFacts = new Map((payload.facts?.entries || []).filter(fact => fact.occurredOn).map(fact => [fact.title, fact]));
+    const facts = worldbuildData.listWorldFacts(workspaceId)
+      .filter(fact => fact.source === 'manual' && !fact.managed && !fact.occurredOn)
+      .filter(fact => datedFacts.get(fact.title)?.statement === fact.statement);
+
+    // Memories are found by their owner's name and their words; a reworded or redated one is the player's.
+    const packaged = new Map((payload.entities || []).map(entity => [entity.ref, entity]));
+    const memories = [];
+    const bySubject = new Map();
+    for (const entry of payload.knowledge?.entries || []) {
+      if (entry.kind !== 'memory' || !entry.occurredOn) continue;
+      const owner = packaged.get(entry.subjectRef);
+      const subjectId = owner && entityIdsByName(workspaceId, owner.type).get(owner.canonicalName);
+      if (!subjectId) continue;
+      if (!bySubject.has(subjectId)) bySubject.set(subjectId, worldbuildData.getSubjectKnowledge(workspaceId, subjectId).memories || []);
+      const current = bySubject.get(subjectId).find(memory => memory.summary === entry.summary && memory.origin?.kind === 'authored');
+      if (!current || sameDay(current.occurredOn, entry.occurredOn)) continue;
+      if (current.occurredOn && !MOVED_MEMORIES.some(move => sameDay(current.occurredOn, move.from) && sameDay(entry.occurredOn, move.to))) continue;
+      memories.push({ subjectId, current, occurredOn: entry.occurredOn });
+    }
+    if (!facts.length && !memories.length) return 0;
+
+    const before = db.prepare('SELECT COALESCE(MAX(rowid), 0) AS last FROM narrative_events').get().last;
+    db.transaction(() => worldbuildData.withStoryBatch(workspaceId, () => {
+      for (const fact of facts) {
+        worldbuildData.saveWorldFact({
+          workspaceId,
+          existingId: fact.id,
+          entry: { title: fact.title, statement: fact.statement, relatedEntityIds: fact.relatedEntityIds, occurredOn: datedFacts.get(fact.title).occurredOn },
+        });
+      }
+      for (const { subjectId, current, occurredOn } of memories) {
+        worldbuildData.writeSubjectEntry({
+          workspaceId, subjectId, kind: 'memory', existingId: current.id,
+          entry: { summary: current.summary, category: current.category, accessibility: current.accessibility, occurredOn },
+        });
+      }
+      // The day is the package's, so the revision reads as Kallamo's like the entry it dates.
+      db.prepare("UPDATE narrative_events SET provenance_interpreter_id = ? WHERE rowid > ? AND workspace_id = ? AND provenance_interpreter = 'user' AND provenance_interpreter_id IS NULL")
+        .run(SEEDED_BY.interpreterId, before, workspaceId);
+    }))();
+    return facts.length + memories.length;
   }
 
   // Once per install, fresh or updated; deleting the story never brings it back on its own.
@@ -258,7 +333,7 @@ function createEvenwellOnboarding({ db, readPackage, importPayload, roleplay, ca
 
   const isStory = workspaceId => readState(workspaceId)?.story === story.STORY_ID;
 
-  return { seed, seedOnce, ensureNarratorsOnce, adoptOrigins, getStory, setStage, begin, isStory };
+  return { seed, seedOnce, ensureNarratorsOnce, ensureStoryDatesOnce, adoptOrigins, getStory, setStage, begin, isStory };
 }
 
 module.exports = { createEvenwellOnboarding };

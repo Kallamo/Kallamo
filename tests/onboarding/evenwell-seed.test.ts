@@ -243,3 +243,46 @@ describe('the Knowledge in the package', () => {
     expect(hiddenAfter).toHaveLength(hiddenBefore.length);
   });
 });
+
+describe('dating an Evenwell world seeded before story days', () => {
+  const day = (year: number, month: number, d: number) => ({ eraId: 'yc', year, month, day: d });
+
+  test('dates what the package wrote, leaves what the player changed, and runs once', () => {
+    const { db } = harness;
+    const payload = readPackage(PACKAGE);
+    const data = createWorldbuildDataService(db);
+    const workspaceId = 'old-evenwell';
+    db.prepare('INSERT INTO workspace_ui_state (workspaceId, scope, valueJson, updatedAt) VALUES (?, ?, ?, 0)')
+      .run(workspaceId, 'onboarding', JSON.stringify({ story: story.STORY_ID, stage: 'playing' }));
+    const edwin = payload.entities.find((entity: any) => entity.canonicalName === 'Edwin Hale');
+    db.prepare("INSERT INTO entities (id, workspaceId, type, canonicalName, status) VALUES ('edwin', ?, ?, ?, 'confirmed')")
+      .run(workspaceId, edwin.type, edwin.canonicalName);
+
+    const fact = (title: string) => payload.facts.entries.find((entry: any) => entry.title === title);
+    for (const title of ['The Listening Stones', 'The Hearthwatch stag', 'The calendar']) {
+      data.saveWorldFact({ workspaceId, entry: { title, statement: fact(title).statement } });
+    }
+    data.saveWorldFact({ workspaceId, entry: { title: 'Room 5', statement: 'Room 5 is where I keep my things.' } });
+    const stag = payload.knowledge.entries.find((entry: any) => entry.subjectRef === edwin.ref && /stag/.test(entry.summary));
+    const stones = payload.knowledge.entries.find((entry: any) => entry.subjectRef === edwin.ref && /they're listening/.test(entry.summary));
+    data.saveSubjectEntry({ workspaceId, subjectId: 'edwin', kind: 'memory', entry: { summary: stag.summary, occurredOn: day(50, 11, 5) } });
+    data.saveSubjectEntry({ workspaceId, subjectId: 'edwin', kind: 'memory', entry: { summary: stones.summary, occurredOn: day(50, 11, 9) } });
+
+    const onboarding = createEvenwellOnboarding({
+      db, readPackage, importPayload: () => ({ success: true }), roleplay: () => ({}), calendar: {},
+      setExperienceMode: () => {}, purgeWorkspace: () => {}, worldbuildData: data,
+    });
+    expect(onboarding.ensureStoryDatesOnce()).toEqual([{ workspaceId, count: 3 }]);
+
+    const facts = new Map(data.listWorldFacts(workspaceId).map((entry: any) => [entry.title, entry]));
+    expect(facts.get('The Listening Stones')).toMatchObject({ occurredOn: day(50, 11, 6), by: 'kallamo' });
+    expect(facts.get('The Hearthwatch stag')?.occurredOn).toEqual(day(50, 11, 7));
+    expect(facts.get('The calendar')?.occurredOn).toBeUndefined();
+    expect(facts.get('Room 5')?.occurredOn).toBeUndefined();
+    const memories = new Map(data.getSubjectKnowledge(workspaceId, 'edwin').memories.map((entry: any) => [entry.summary, entry]));
+    expect(memories.get(stag.summary)?.occurredOn).toEqual(day(50, 11, 7));
+    expect(memories.get(stones.summary)?.occurredOn).toEqual(day(50, 11, 9));
+
+    expect(onboarding.ensureStoryDatesOnce()).toEqual([]);
+  });
+});
