@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
-import { X, Plus, Eye, EyeOff, Layers, HardDrive, Trash2, FolderOpen, RefreshCw, Cpu, Database, Palette, AlertTriangle, Sparkles, FileSearch, Plug, Zap, Activity, ArrowLeft, Search, Server, MoreHorizontal, Copy, Pencil, Info, GitPullRequest, Drama, Tags, Route, Archive, Languages, CircleOff, RotateCcw } from 'lucide-react';
+import { X, ExternalLink, Plus, Eye, EyeOff, Layers, HardDrive, Trash2, FolderOpen, RefreshCw, Cpu, Database, Palette, AlertTriangle, Sparkles, FileSearch, Plug, Zap, Activity, ArrowLeft, Search, Server, MoreHorizontal, Copy, Pencil, Info, GitPullRequest, Drama, Tags, Route, Archive, Languages, CircleOff, RotateCcw } from 'lucide-react';
 import Logo, { Logotype, ReedPen } from '../../logo';
 import Toggle from '../ui/Toggle';
 import Button from '../ui/Button';
@@ -50,6 +50,7 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
     updateStatus,
     updateVersion,
     updateOutdatedUrl,
+    updatePlatform,
     engineStatus,
     downloadEngine,
     deleteEngine,
@@ -1483,7 +1484,7 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
     : updateStatus === 'available'
       ? { text: `Downloading version ${updateVersion}. It installs the next time you restart.` }
       : updateStatus === 'outdated'
-        ? { text: `Version ${updateVersion} is available. This system can’t update on its own.`, action: updateOutdatedUrl && <a href={updateOutdatedUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center rounded-control bg-accent/90 px-3 text-xs font-semibold text-on-accent hover:bg-accent">Download {updateVersion}</a> }
+        ? { text: `Kallamo ${updateVersion} is available. Download it from kallamo.com and install it over this version.`, action: updateOutdatedUrl && <a href={updateOutdatedUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-1.5 rounded-control bg-accent/90 px-3 text-xs font-semibold text-on-accent hover:bg-accent"><ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />Download for {updatePlatform || 'your system'}</a> }
         : { text: 'Updates download in the background and install when you restart.', action: <span className="inline-flex items-center gap-2 text-[0.8125rem] text-text-secondary"><span className="h-2 w-2 rounded-full bg-status-success shadow-[0_0_0_3px] shadow-status-success/15" aria-hidden="true" />Up to date</span> };
 
   const aboutPage = () => (

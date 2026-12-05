@@ -1,12 +1,14 @@
 import React from 'react';
-import { LibraryBig, Settings } from 'lucide-react';
+import { ArrowUpCircle, ExternalLink, LibraryBig, Settings } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Logotype } from '../logo';
 
 const BAR_BUTTON = 'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-tint/10 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 cursor-pointer';
 
 export default function TitleBar({ onOpenSettings, onPreloadSettings, showLibrary, libraryActive, onOpenLibrary }) {
-  const { electronAPI, setCurrentView } = useApp();
+  const { electronAPI, setCurrentView, updateStatus, updateVersion, updateOutdatedUrl, updatePlatform } = useApp();
+  // Only systems that cannot update on their own get this; it stays until Kallamo runs the new version.
+  const manualUpdate = updateStatus === 'outdated' && updateOutdatedUrl && updateVersion;
 
   return (
     <header className="absolute top-0 inset-x-0 flex justify-between items-center h-10 w-full px-2 select-none z-[60]">
@@ -24,6 +26,21 @@ export default function TitleBar({ onOpenSettings, onPreloadSettings, showLibrar
       </div>
 
       <div className="z-10 flex space-x-1 items-center titlebar-nodrag pr-2">
+        {manualUpdate && (
+          <a
+            href={updateOutdatedUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Kallamo ${updateVersion} is available. Download for ${updatePlatform || 'your system'} on kallamo.com`}
+            data-tooltip={`Download for ${updatePlatform || 'your system'} on kallamo.com`}
+            className="group/update !mr-1.5 inline-flex h-[1.625rem] items-center gap-1.5 whitespace-nowrap rounded-full bg-accent/[0.13] pl-2 pr-2.5 text-xs font-semibold text-accent ring-1 ring-inset ring-accent/35 transition-colors hover:bg-accent/20 hover:ring-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 max-[640px]:pr-2"
+          >
+            <ArrowUpCircle aria-hidden="true" className="h-3.5 w-3.5 group-hover/update:hidden" />
+            <ExternalLink aria-hidden="true" className="hidden h-3.5 w-3.5 group-hover/update:block" />
+            <span className="max-[900px]:hidden">Kallamo {updateVersion} is available</span>
+            <span className="hidden max-[900px]:inline max-[640px]:hidden">{updateVersion} available</span>
+          </a>
+        )}
         {showLibrary && onOpenLibrary && (
           <button
             type="button"

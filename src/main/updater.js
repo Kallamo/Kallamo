@@ -6,7 +6,6 @@ const log = require('electron-log');
 // The launch check gives up quickly: being offline or a slow GitHub must never hold the app.
 const LAUNCH_CHECK_TIMEOUT_MS = 3000;
 const RECHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const RELEASES_URL = 'https://github.com/Kallamo/Kallamo/releases/latest';
 
 autoUpdater.logger = log;
 autoUpdater.autoDownload = false;
@@ -111,9 +110,18 @@ async function runAtLaunch(splashWindow) {
   return 'open';
 }
 
-// The platforms electron-updater cannot update only learn that a newer release exists.
+// The platforms electron-updater cannot update (macOS unsigned, .deb) only learn that a newer release
+// exists, and the title bar keeps saying so until Kallamo opens on it.
+const DOWNLOAD_URL = 'https://kallamo.com/download';
+const manualTarget = () => (process.platform === 'darwin'
+  ? { os: 'mac', label: 'macOS' }
+  : { os: 'linux', label: 'Linux (.deb)' });
+
+// Only stable releases are announced, to stable and beta builds alike: releases/latest never returns
+// a pre-release, and compareSemver ranks 2.0.0 above 2.0.0-beta.4.
 function checkGitHubRelease() {
   const options = { headers: { 'User-Agent': 'Kallamo-Updater', 'Accept': 'application/vnd.github+json' } };
+  const current = app.getVersion();
   https.get('https://api.github.com/repos/Kallamo/Kallamo/releases/latest', options, (res) => {
     if (res.statusCode !== 200) {
       log.error(`Auto-updater: GitHub releases API returned HTTP ${res.statusCode}.`);
@@ -124,11 +132,12 @@ function checkGitHubRelease() {
     res.on('data', (chunk) => { data += chunk; });
     res.on('end', () => {
       try {
-        const release = JSON.parse(data);
-        const latestVersion = release.tag_name;
-        if (latestVersion && compareSemver(latestVersion, app.getVersion()) > 0) {
-          log.info(`Auto-updater: Newer version available: ${latestVersion} (current: ${app.getVersion()})`);
-          sendToApp('update-outdated', { version: latestVersion.replace(/^v/, ''), url: release.html_url || RELEASES_URL });
+        const newest = JSON.parse(data);
+        if (newest?.tag_name && !newest.prerelease && compareSemver(newest.tag_name, current) > 0) {
+          const version = newest.tag_name.replace(/^v/, '');
+          const target = manualTarget();
+          log.info(`Auto-updater: Newer version available: ${version} (current: ${current})`);
+          sendToApp('update-outdated', { version, url: `${DOWNLOAD_URL}?os=${target.os}`, platform: target.label });
         } else {
           log.info('Auto-updater: App is up to date.');
         }
@@ -148,6 +157,7 @@ function attachWindow(win) {
   }
   if (!canAutoUpdate()) {
     checkGitHubRelease();
+    setInterval(checkGitHubRelease, RECHECK_INTERVAL_MS).unref?.();
     return;
   }
   if (downloadedVersion) sendToApp('update-downloaded', downloadedVersion);
