@@ -2,257 +2,157 @@
 
 All notable changes to Kallamo are documented in this file. Version numbers reflect the change for the people using Kallamo. From 2.0.0, a major release brings a feature that changes what Kallamo is, a minor release adds features on top of it, and a patch release only fixes. Before 2.0.0, minor releases were named milestones and patch releases also refined.
 
-## [2.0.0-beta.4] - 2026-11-27
+## [2.0.0] - 2026-12-04
 
-Fixes from the Beta 3 reports, extra headers on connections, and a faster start.
-
-### Added
-- **Extra headers** on OpenAI, OpenRouter and OpenAI-compatible connections, one `Name: value` per line and stored like the API key, so services such as OpenCode Go can be used. `{session}` becomes an id for the conversation, and requests identify themselves as `Kallamo/<version>`.
-- **Fetch models** lists the models of OpenRouter, Anthropic, OpenAI, Google AI and OpenAI-compatible connections. Typing in the model field searches the list.
-- **Thinking models** on OpenRouter and OpenAI-compatible connections: Auto, Always or Never. Always gives any model room to reason, whatever its name, and Auto asks again once when a reply runs out while still reasoning, then keeps the room for that model.
-- Moving the scene to another place by hand asks who comes along.
-- **Universal GM** and **Universal GM Lite** come with Kallamo: narrators for any world, genre or setting, driven by its lore. Lite has a shorter ruleset for local and smaller models. New Evenwell stories start with both, Universal GM first, in place of the Evenwell GM.
-- Diagnostics show each provider's own usage report for every model call, scene ids left out for naming nothing, and calls asked again for room to reason.
-
-### Changed
-- **Local or compatible** is now **OpenAI-compatible**, for local servers and any other `/v1` API, and provider cards show their full name and description.
-- Opening is faster: the copy saved before an update runs in the background while the splash says so, and libraries for documents, token counting and connections load when first used. Deleted turns are cleaned once instead of at every start.
-- Recent changes shows a clock you corrected by hand as Adjusted by you.
-- The Archive settings say that Chat and Roleplay keep their own threshold, archive and summaries.
-- Saving an item type as unique asks first when it would lose places or inventories. Its first holder keeps it.
-- Picking a provider for a new connection no longer counts as an unsaved change.
-- The Narrative State no longer reads someone named only in an order, a plan, a report or another character's line as present.
-
-### Fixed
-- Chat and Roleplay keep their own draft and attachments, and summaries are numbered per conversation as Chat · Summary N and Roleplay · Summary N.
-- Going back to the Chat no longer opens an empty archive notice, and a slow load, send or failed edit stays in the conversation it started in.
-- The token panel shows Savings unknown instead of Saved ≈ 0 when an automatic cache reports no savings.
-- Italics nested inside dialogue no longer cut the dialogue color short, and italic and bold text inside dialogue keep its color.
-- A scene change that names an entity that does not exist no longer reaches review as Unknown entity, and an entity removed after joining the scene no longer makes approving a later change fail.
-- Switching an item between unique and item type no longer has to be saved before adding its owner, location, or where it is found and sold, and saving the switch carries its links over.
-- Local servers stop when a model starts writing the user's turn.
-- A new character approved after its turn joins the scene where the turn placed it, and the Roleplay panel names characters still awaiting review.
-
-## [2.0.0-beta.3] - 2026-11-24
-
-The Narrative State now runs on Umwelt, the epistemic state engine by Kallamo. The reply reads what each turn needs, memories fade and return, and characters keep conditions, sleep and grow at the end of a scene.
-
-### Umwelt
-- **The Narrative State runs on Umwelt** (`@kallamo/umwelt` 0.2.0), the epistemic state engine that tracks what happened and who knows it. Facts, knowledge, beliefs, memories, relationships and who is aware of whom are now Umwelt records, each placed on the story's own timeline and held by the character, faction or place it belongs to.
-- **One story file per workspace**: each workspace keeps its story in its own `.umw` file. Every turn writes a draft, a regenerated reply replaces that draft, and reverting or deleting turns retires exactly what they wrote. History is never erased, only retired, so the story can be read as it stood at any point.
-- **Moving from earlier betas**: on the first start, the story of every existing workspace is replayed into its Umwelt file, skipping turns that were reverted or replaced, and the old story tables are removed. Backups and restores carry the story files, deleting a chat removes its file, and files left without a workspace are cleaned up.
-- **The engine decides what reaches a character**: the context of each character is built from what Umwelt admits for them: their own records and those of the factions and places they belong to. What it refuses is listed in the context diagnostics.
-- **Story checks**: each turn reports, without blocking, a secret passed outside its audience, a telling with no record behind it and why (the teller holds the opposite, cannot reach it or holds nothing), and whether canon agrees.
-- Characters, factions and places are searched in the story by words and by meaning, with vectors filled in the background so a long campaign never holds up a turn.
-
-### Added
-- **Chat and Roleplay conversations**: each workspace has a Chat and a Roleplay conversation, each with its own messages, summaries and archive settings. Roleplay workspaces open on the story, campaigns from earlier betas move to the Roleplay, and messages can be moved between the two. The Chat and the Writing Desk can read the Roleplay history with an adjustable share.
-- **Retrieval Planner**: before each reply, it decides what to look up: who and what the turn names, past moments it calls back, what the characters know and the documents it needs. The scene and what is at stake always enter, and the rest fits a token ceiling. Diagnostics show what each need cost.
-- **Memories fade and return**: memories the story has not drawn on drift out of reach as story time passes and come back when recalled. Being told makes knowledge firmer and seeing proof makes it certain. When a scene ends, what characters carry is tidied.
-- The narrator recalls earlier scenes a character witnessed, and finds what a character holds, their factions' and places' records, and Facts by words or by meaning with the local embedding model. A paid embedding API is never used for this.
-- The research planner can ask the story who knows something, how they learned it and what two characters know differently.
-- **Story pass**: knowledge, beliefs, memories, facts and relationships are recorded in a background pass after the scene pass, retried after a failure and shown in the Roleplay panel when it stalls. It can revise, end or settle an earlier record, and a holding can be a suspicion, a denial, a lie, an inference or a secret kept within a circle. Characters who heard each other become aware of each other, and witnesses of an event keep what they saw.
-- **What a scene may create**: characters, races, creatures, species, items, places, areas, regions and factions can each be Off, Review or Automatic. A faction needs a name of its own and the members or purpose the scene shows, and starts on Review. Review creates a provisional entity the story can refer to at once, and when the AI is unsure what kind of thing something is, the review card lets you pick.
-- A sheet the Narrative State creates is filled right away from the scene that created it, so the next turn already reads it. Diagnostics list what each new sheet got.
-- The reply reads about people the turn names who are not in the scene: how those present regard them, who could come in, when they were last seen and the last scene two people shared. Memories involving a named person are found when reading about them.
-- **Conditions**: a world has a Conditions catalog. A condition starts from the story, by hand or when a resource drops below a threshold, and ends after a duration, after sleep or rest, or when the story ends it. Active conditions show as chips in the roleplay rail and on the character sheet, and travel with the world export.
-- **Sleep and rest**: a resource can give back a set amount per hour of sleep and per hour of rest awake, applied from the story clock.
-- **Growth at scene end**: XP, attributes and skill ranks are weighed once when a scene ends, with a checkpoint in long scenes.
-- A resource can keep whole numbers or tenths. Time changes too small to show are kept for the next turn, so a slow drain still lands.
-- Characters have a gender, a Lives in place and Works at places or factions with a job. Items gain Furniture, Art and Vehicle categories and more steps of abundance.
-- Property is a Knowledge category for what a thing is made of, its condition or what examining it showed.
-- Beliefs read as aligned with or contradicting canon, a Knowledge statement can trace how it was learned, and the Knowledge tab shows what someone held by the end of a past day.
-- Writing Desk rewrites and analyses read the Facts and earlier scenes the passage is about.
-- **Find in chat**: Ctrl+F searches the whole chat history, loading older messages to reach a match.
-- A reply whose context was trimmed shows a Context trimmed tag that opens archiving.
-- **Panels**: every side panel can be resized from its inner edge, and a double-click restores its width. The Roleplay panel can sit on either side, and its blocks can be moved, collapsed or hidden. Settings can reset the layout.
-- After a regenerated or switched reply, the Roleplay panel offers to update the Narrative State from it.
-- The Library opens from the title bar over the workspace, and Back returns to it.
-- The uninstaller can also remove workspaces, profiles, settings and downloaded models. It is off by default, and an update never removes anything.
-- Exported worlds carry a package identity and version, and a world remembers which package it came from.
-- Template field defaults and a default race fill a new entity once, whether you or the story creates it, and an action writes a default into existing entries that leave the field empty.
-
-### Changed
-- Update entities runs a sheet pass and a story pass. Played turns the story already read only update the sheet, so memories, knowledge and relationships are no longer proposed twice. Empty fields get a pass of their own, place links name the most specific current place, and lore keeps only background. A menu action suggests taking story events out of existing lore.
-- Changing a field's type converts the stored values, and the editor first names the entries that would lose theirs. Adding a field no longer makes every passage be read again.
-- Turn triage sees each character's resources and conditions, and a turn that names one is always read for resource changes.
-- Locations without a size take one from what they contain and what holds them. A turn that only moved costs at most its journey's Time Cost Matrix category, unless the narration states the time.
-- Renaming an entity updates its name in the story and in the relationships that copied it.
-- The create screen sets every link a sheet can hold before it exists, including a faction's leader and territory and a character's factions and places.
-- Roleplay state and Skills on the character sheet start folded with a one-line summary, and remember whether they are open.
-- Portraits are framed at 3:4 and shown larger on the character sheet. The roleplay rail shows the player's level progress.
-- Typing in a Worldbuild sheet or a memory note no longer re-renders the lists around it. Planning a roleplay turn on a long campaign is several times faster, long chats open without reading large diagnostics, and long Worldbuild lists render only the rows on screen.
-- Cards, dialogs and fields have a consistent depth, with and without background art.
-- A connection with unsaved changes shows a Save and Reset bar before you leave Settings.
-
-### Fixed
-- A turn that names an item already equipped, or already put away, no longer records it as a new change.
-- Thinking models served locally or through OpenRouter, such as Qwen3, DeepSeek R1 and gpt-oss, get extra room for their reasoning on top of the output limit, so the thinking no longer uses up the answer.
-- A vague span such as not long no longer advances the clock by a full hour.
-- A dropped connection names its cause instead of fetch failed, and Narrative State calls retry it.
-- Reasoning in `<reasoning>` tags stays out of history, archive and search, like `<think>`.
-- The summary log shows only the reply text.
-- A character no longer learns their own plans, identity or abilities as knowledge about themselves. Only a secret they keep is held that way.
-- When a turn moves, an event that names the place it arrived at is recorded there, even while the move waits for approval.
-- Tall popovers open upward when they do not fit below, and looking back in the Knowledge tab lists the newest entries first.
-- Text carried between passages starts at a sentence or word, never in the middle of one.
-- Event times read 09:00 instead of 9:0.
-- New details show on each entity while Update entities runs.
-- Tall dialogs scroll instead of cutting off their top.
-- Entity pickers in dialogs put the cursor in their search field.
-- Find matches are readable, images no longer show past their rounded border, and the workspace title is shortened instead of wrapping.
-
-## [2.0.0-beta.2] - 2026-11-04
-
-Any world brought into Worldbuild in one go, a new story in the same world, events with hours, and leaner Narrative State requests.
-
-### Added
-- **Create with AI**: bring an existing world into Worldbuild in one go. Give it your notes, a story bible, wiki pages or chapters as text, Markdown, Word or PDF, or SillyTavern character cards and lorebooks, and it lists the characters, places, factions and items they describe. Each one can be kept, merged with another or matched to a sheet you already have before anything is written. Update entities then fills the sheets from the source, a card's image becomes the portrait, and the imported text is deleted once every sheet has read it.
-- **New story in the same world**: the workspace menu starts a new story from any workspace. Evenwell starts again from its introduction and character choice, as Evenwell 2, Evenwell 3 and so on. Any other workspace is copied with its Worldbuild, documents, memories and settings, without its chat and without what the story changed. Edits you made by hand stay.
-- **Event schedules**: an event can keep hours or happen at a set time, a recurring event can last several days, and a weekly one can fall on chosen days of the world's week. The calendar shows which day of a longer event each date is and when it starts, and the narrator reads an event's hours against the story clock.
-- **Colored dialogue**: Settings > Appearance can color speech in replies, older ones included, following quotes, dashes or guillemets, in one of five colors or your own.
-- The narrator reads the AI guidance of each custom field it is shown, once per field. Before, only Update entities read it.
-- **Always in the AI's context** on a System: a switch under its rules sends them with every message, ahead of retrieval and outside the entity limit. Off, the rules reach the AI when the story touches them. The switch shows how many tokens the rules add to each message and warns when they grow long.
-- Recently changed on the world overview lists what happened to each entity: items handed over, picked up, dropped, used up or equipped, skills, progress, new or renamed entities, and sheet edits by you or by Update entities.
-- An open sheet shows a breadcrumb back to Your world, and the Worldbuild title returns to the overview.
-- Update entities fills a faction's Relations with other factions and people.
-- Connections to KoboldCpp, llama.cpp, LM Studio and Ollama read the context size the server runs with and keep requests within it, unless the connection sets its own. The connection card shows the size found.
-- Local connections receive the response schema, so servers that turn it into a grammar keep Narrative State replies in shape. A server that refuses it is asked again without it.
-- With Narrative State diagnostics on, a reply lists each triage, analysis and repair call with its time, tokens and why a schema was refused. With Retrieval and context diagnostics on, a Request tab shows the system prompt, history, message and raw reply the narrator received, and a Location section says where the scene ended up and why a move was dropped.
-- A reply says how many older messages and retrieved passages were left out to fit the context limit, and a roleplay turn sent to research names the entities that triggered it.
-
-### Changed
-- A relationship moves easily near neutral and less toward either extreme. Courtesy, banter and working together raise a bond a little up to 75, each once a story day. Sustained trust and debts stop at 75, and affection, confidences and reliance keep it growing past 75 by one point a day. The Narrative State report shows what each change asked for and where it landed.
-- Relationships read from documents use the same scale as play, and one reading moves an existing value at most one band.
-- Update entities reads a long source in full in one run, with up to eight more passes for a sheet with evidence left over. Places, items and species no longer receive personal relationships, and sheets and lore are written in the chosen system language even when the source is in another one.
-- Narrative State requests are smaller. Entities go as short labels instead of IDs, the narrator reads names only, and knowledge, beliefs, memories and facts reach the analysis cut to their opening and without repeats, roughly halving its input in a long campaign.
-- Each message stores one copy of its context, so long conversations take far less space.
-- Writing and deleting passages no longer slows down as the keyword index grows.
-- Propose unknown entities is on by default, so names the Tagger cannot match to an entry are suggested as new Worldbuild entries for you to review.
-- Selected entities stay selected after a bulk action, so another one can follow.
-- The Last Lantern in Evenwell has a common room, kitchen, gallery and six rooms.
-
-### Fixed
-- A System's rules were titled Always in the AI's context, though they reached the AI only when retrieval found them. The section is now Rules and concepts, and the switch above decides.
-- Moving within a place to a room, floor or other part the map does not list keeps the scene in that place instead of moving it to another place nearby. A move to a place neither inside nor around the current one happens only when the turn names it.
-- Reverting past a reply whose Narrative State update failed restores the story state from before it.
-- Update entities no longer hides ordinary text as a spoiler by using || to separate paragraphs.
-- Plain values written by Update entities no longer keep stray quotes.
-- The Run Kallamo checkbox on the installer's last page reads in light text.
-
-## [2.0.0] - 2026-10-28
-
-Roleplay Mode and a world that remembers. The story's state, what each character knows and when things happened are kept as records the AI reads from the right point of view, Worldbuild grows into the rulebook of the world, and the whole app is redesigned around them. New installs start with Evenwell, a guided roleplay story.
+Roleplay Mode and a world that remembers. The story runs on Umwelt, the epistemic state engine by Kallamo: what happened, what each character knows and when, kept as records the AI reads from the right point of view. Worldbuild grows into the rulebook of the world, the reply reads what each turn needs, and the whole app is redesigned around them. New installs start with Evenwell, a guided roleplay story.
 
 ### Added
 
 #### Getting started
 - **Evenwell**: new installs get a sample roleplay world, a village at the edge of an old forest, with a cast to choose from and an opening scene for each playable character. A first visit introduces what the Narrative State does and the world, then asks who to play, or lets you make your own character. Evenwell can be restored from the empty home. Each playable card shows how the character looks, the opening arrives as if it were being written, with the roleplay header from the first message, and the village trades in copper, silver and gold coins. Its Narrative State starts on Automatic, so clear changes apply as you play and only secrets, beliefs and ruptures wait for you.
+- **Universal GM** and **Universal GM Lite** come with Kallamo: narrators for any world, genre or setting, driven by its lore. Lite has a shorter ruleset for local and smaller models. New Evenwell stories start with both, and an updated install gets them once; a profile you delete stays deleted.
+- **New story in the same world**: the workspace menu starts a new story from any workspace. Evenwell starts again from its introduction and character choice, as Evenwell 2, Evenwell 3 and so on. Any other workspace is copied with its Worldbuild, documents, memories and settings, without its chat and without what the story changed. Edits you made by hand stay.
 - **Step-by-step guide**: a guide walks through adding a connection, choosing the models for Kallamo's AI roles and giving a profile its model, pointing at each control in turn. Worldbuild has its own tour on the first visit.
 - The Writing Desk and Memory tours show examples from the Lighthouse sample while they run, and nothing they show is saved or sent. First-visit guides wait until Kallamo knows whether you have already seen them.
-- What's new opens the 2.0 line with an overview of the new app, for updates and new installs alike. Every later update shows its own notes.
+- What's new opens 2.0 with an overview of the new app, for updates and new installs alike.
 - Facts, Knowledge, recent turns and story events that come with a bundled story show Kallamo as their origin instead of Written by you, and still edit and export like anything you wrote.
 - Pressing Begin on a story whose narrator has no model says what is missing: with no connection yet it offers the guide or Settings, and with a connection it offers to link the narrator to a model there and then. You can always open the story without a model to look around.
 - The setup panel on the launch screen goes away for good once any profile can reply.
 - With no workspaces, the home creates one in place, with a cover and profiles, and can restore the sample stories.
 - **Splash window**: Kallamo opens on a splash with the logo while it checks for updates, downloads and restarts, updates the database and loads your workspaces, with an option to open now and update later.
-- The Windows installer and uninstaller have Kallamo's icon and colours, and their welcome and finish pages say what Kallamo is and that it updates itself.
+- On macOS and Linux (.deb), where Kallamo cannot update itself, the title bar says when a new version is out and links to its download for that system until Kallamo opens on it, and Settings > About links there too. Kallamo checks again every six hours, and only stable releases are announced.
+- The Windows installer and uninstaller have Kallamo's icon and colours, and their welcome and finish pages say what Kallamo is and that it updates itself. The uninstaller can also remove workspaces, profiles, settings and downloaded models. It is off by default, and an update never removes anything.
 
 #### Roleplay Mode
-- **Roleplay Mode**: a workspace can be switched to roleplay in Configuration. It adds a player character, a current scene with its location, participating characters, nearby characters, objects present and current situation, a scenario context, and the focal perspective the narration is written from. Turning it off keeps every scene, resource, value and history entry.
-- **Roleplay panel**: a panel beside the chat shows the story date and time on a daylight clock, the location, the cast by presence and the player's inventory, with an equipped carousel, and edits them in place. It folds into a rail, shows every resource as a bar, and says when the story state is still updating. Each reply shows its place and time as soon as it arrives, marked as updating until the story state is ready.
-- **Resources**: pools such as Health, Stamina or Mana that can belong to chosen characters, races or species, and recover or drain with story time. A maximum is set at level 1 with how much it grows per level, a race or species can set its own, and each character keeps an adjustment with its reason in History. The AI reports changes as amounts with a reason, and changes a maximum only where the resource allows it, always for review.
-- **Progression**: levels and attributes with XP, level rewards, a rule for when attributes go up, and who progresses, by character, race, species or everyone. The chat panel shows the player's level and attributes.
-- **Skills**: a world can define skills with its own rank names and choose who learns them. Skills can be searched, sub-skills fold under their parent, and they show on character sheets, reach the chat context, can be proposed by the AI during a turn and travel in exported worlds. A character the story introduces can start with the level, attributes and skills it shows.
-- **Story time**: roleplay has a clock in the world calendar. The Time Cost Matrix sets how long each kind of action or move can take, from Micro to Macro, and each reply records the place and time it happened.
-- **Narrative State**: after each roleplay reply, a background AI role reads the turn and updates the story: the scene, the time, inventories, resources, relationships, what characters know, believe and remember, and new characters, places and items. A short triage decides which parts of the story the turn touched, and only those are analyzed in depth. The update policy decides what applies on its own and what waits for review, where each suggestion is approved or rejected on its own. The reply can be read at once while the update runs in the background.
-- Narrative State keeps only records that last. Every fact, piece of knowledge, belief and memory the AI writes declares its kind, and momentary detail such as where someone stands or what they are doing right now stays in the scene instead of becoming a record. A relationship moves only when the turn names a cause for it, courtesy and small talk never move it, one event moves a relationship once, and each move is one bounded step. Ordinary world lore applies automatically, while secrets, identities, beliefs and ruptures wait for review.
-- **Characters know only what reached them**: each character present keeps what they perceived, what they were told and their stance, and leaves and returns with it. Before each reply the narrator writes a private scene plan, which never reaches the reply and shows under the message diagnostics.
+- **Roleplay Mode**: a workspace can be switched to roleplay in Configuration. It adds a player character, a current scene with its location, participating characters, nearby characters, objects present and current situation, a scenario, and the focal perspective the narration is written from. The scenario reaches the narrator as the opening situation until the first scene ends. Turning Roleplay Mode off keeps every scene, resource, value and history entry.
+- **Chat and Roleplay conversations**: each workspace has a Chat and a Roleplay conversation, each with its own messages, drafts, summaries and archive settings. Roleplay workspaces open on the story, and messages can be moved between the two. The Chat and the Writing Desk can read the Roleplay history with an adjustable share.
+- **Roleplay panel**: a panel beside the chat shows the story date and time on a daylight clock, the location, the cast by presence and the player's inventory, with an equipped carousel, and edits them in place. It folds into a rail, shows every resource as a bar and the player's level progress, says in full what waits for you and when the story state is still updating, and asks before ending a scene. Each reply shows its place and time as soon as it arrives. The panel can sit on either side, and its blocks can be moved, collapsed or hidden. Moving the scene by hand asks who comes along.
+- Roleplay settings show the player, location, story clock, Narrative State and world rules as one row of buttons that jump to their section.
+- **Resources**: pools such as Health, Stamina or Mana that can belong to chosen characters, races or species, and recover or drain with story time, per hour of sleep and per hour of rest awake. A maximum is set at level 1 with how much it grows per level, a race or species can set its own, and each character keeps an adjustment with its reason in History. A resource can keep whole numbers or tenths, and changes too small to show are kept for the next turn, so a slow drain still lands. The AI reports changes as amounts with a reason, and changes a maximum only where the resource allows it, always for review.
+- **Conditions**: a world has a Conditions catalog. A condition starts from the story, by hand or when a resource drops below a threshold, and ends after a duration, after sleep or rest, or when the story ends it. Active conditions show as chips in the roleplay rail and on the character sheet.
+- **Progression**: levels and attributes with XP, level rewards, a rule for when attributes go up, and who progresses, by character, race, species or everyone. XP, attributes and skill ranks are weighed once when a scene ends, with a checkpoint in long scenes.
+- **Skills**: a world can define skills with its own rank names and choose who learns them. Skills can be searched, sub-skills fold under their parent, and they show on character sheets as steps, reach the chat context and can be proposed by the AI during a turn.
+- **Story time**: roleplay has a clock in the world calendar, and each reply records the place and time it happened. Time costs set how long an action takes, from Instant, Brief, Short and Long to Timeskip, and how long a journey takes, by one of five travel steps from inside a place to between regions, each with other ways to travel such as a horse or a spell. A journey to or from a location with no size is timed by the narrator. A time skip moves the clock by the span the turn states, an estimated one is capped at a week, and the panel says what a skip did or why it was limited. A clock time someone plans or remembers never moves the clock, and one without am or pm moves it to its nearest reading.
+- **Narrative State**: after each roleplay reply, a background AI role reads the turn and updates the story: the scene, the time, inventories, resources, relationships, what characters know, believe and remember, and new characters, places and items. A short triage decides which parts of the story the turn touched, and only those are analyzed in depth. Knowledge, beliefs, memories, facts and relationships are recorded in a story pass that follows, is retried after a failure and can revise, end or settle an earlier record. The update policy decides what applies on its own and what waits for review, where each suggestion is approved or rejected on its own. The reply can be read at once while the update runs in the background.
+- Narrative State keeps only records that last. Every record declares its kind, and momentary detail such as where someone stands stays in the scene. A holding can be a suspicion, a denial, a lie, an inference or a secret kept within a circle. A relationship moves only when the turn names a cause, one bounded step per event: easily near neutral and less toward either extreme, with courtesy and banter adding a little up to 75 once a story day, and only affection, confidences and reliance going past it. Ordinary world lore applies automatically, while secrets, identities, beliefs and ruptures wait for review.
+- **Characters know only what reached them**: each character present keeps what they perceived, what they were told and their stance, and leaves and returns with it. Characters who heard each other become aware of each other, and witnesses of an event keep what they saw. Before each reply the narrator writes a private scene plan, which never reaches the reply and shows under the message diagnostics.
 - A scene change applies whole or not at all, so characters are never moved into a room the player has just left.
-- Who is in the conversation follows the story: someone heard speaking joins it, and a participant who neither speaks nor is involved for two turns in a row steps back to nearby. Someone leaving the place is read from what the narration says.
+- Who is in the conversation follows the story: someone heard speaking joins it, and a participant who neither speaks nor is involved for two turns in a row steps back to nearby. Someone named only in an order, a plan or another character's line is not read as present, and someone leaving is read from what the narration says.
 - Payments, purchases, sales, trades, tips and loans move coins and items between inventories. The triage judges each turn by meaning, so these, a completed move and who is in the conversation work in any language the story is written in.
-- A time skip moves the clock by the span the turn states, once Kallamo finds that span in the turn's own words. An estimated skip is capped at a week, and a completed move costs at least the minimum time for that kind of trip. The panel says what a skip did, or why it was limited or raised.
-- A new character or creature with an established name can be added to Worldbuild automatically. Anonymous people, places and items are proposed for review.
-- **Narrative State Activity** lists recent changes and the updates that were interrupted or failed, which can be run again. Tidy previews repeated statements, momentary scene detail and records that only hold an identifier, and retires them. Retired records stay in the history.
-- Settings has Show Narrative State Diagnostics, with the triage, the deep analysis, proposals, retries, timing and token use of each turn, and Show Retrieval & Context Diagnostics, with the exact narrative context sent with each reply.
+- In a world with sizes, a scene can move anywhere inside the region around it, and to any place the turn names, however far. Moving within a place to a room or floor the map does not list keeps the scene in that place.
+- **What a scene may create**: characters, races, creatures, species, items, places, areas, regions and factions can each be Off, Review or Automatic. Review creates a provisional entity the story can refer to at once, and when the AI is unsure what kind of thing something is, the review card lets you pick. A place comes with a suggested size and parent location.
+- A new character, creature, item or place gets a full sheet right away: what the scene shows is kept and the rest is made up to fit the world, including level, attributes and skills. Update entities replaces a made-up value when the story shows otherwise, and a provisional sheet keeps its profile until it is approved.
+- The reply reads about people the turn names who are not in the scene: how those present regard them, who could come in, such as the staff and residents of the scene's place, when they were last seen and the last scene two people shared.
+- **Narrative State Activity** lists recent changes and the updates that were interrupted or failed, which can be run again. Tidy previews repeated statements, momentary scene detail and records that only hold an identifier, and retires them. After a regenerated or switched reply, the Roleplay panel offers to update the Narrative State from it.
+- Settings has Show Narrative State Diagnostics, with the triage, analysis and repair calls of each turn with their time, tokens and the provider's own usage report, what each new sheet got, and why a clock time or a move was not applied. Show Retrieval & Context Diagnostics has the exact context sent with each reply and a Request tab with what the narrator received.
+
+#### Umwelt
+- **The Narrative State runs on Umwelt** (`@kallamo/umwelt` 0.2.0), the epistemic state engine that tracks what happened and who knows it. Facts, knowledge, beliefs, memories, relationships and who is aware of whom are Umwelt records, each placed on the story's own timeline and held by the character, faction or place it belongs to.
+- **One story file per workspace**: each workspace keeps its story in its own `.umw` file. Every turn writes a draft, a regenerated reply replaces that draft, and reverting or deleting turns retires exactly what they wrote. History is never erased, only retired, so the story can be read as it stood at any point. Backups and restores carry the story files.
+- **The engine decides what reaches a character**: the context of each character is built from what Umwelt admits for them, their own records and those of the factions and places they belong to. What it refuses is listed in the context diagnostics.
+- **Story checks**: each turn reports, without blocking, a secret passed outside its audience, a telling with no record behind it and why, and whether canon agrees.
+- **Memories fade and return**: memories the story has not drawn on drift out of reach as story time passes and come back when recalled. Being told makes knowledge firmer and seeing proof makes it certain. When a scene ends, what characters carry is tidied.
+- The narrator recalls earlier scenes a character witnessed, and finds what a character holds, their factions' and places' records, and Facts by words or by meaning with the local embedding model. A paid embedding API is never used for this.
+- The research planner can ask the story who knows something, how they learned it and what two characters know differently.
 
 #### Perspective and Knowledge
-- **Perspective-aware context**: the roleplay context is built from what the focal character can know. Facts, a character's knowledge, beliefs and memories, and relationships are chosen by perspective and relevance inside the retrieval budget, so a secret stays out of the scene until someone in it learns it. Agentic retrieval can look up what a character knows in the same way.
-- **Canonical Facts**: objective truths of the world, kept apart from what any character knows or believes. Facts can be searched, filtered by source and retracted.
-- **Knowledge tab**: characters, creatures and factions hold Knowledge cards about the subjects they know. Access sets what they know about a subject: that it exists, which of its fields, and which of its connections. Statements hold knowledge and beliefs in the subject's own words, each with its kind and how it was learned, observed or reported, and who told them. Memories record experiences, the story day they happened on and whether they can still be recalled.
+- **Perspective-aware context**: the roleplay context is built from what the focal character can know. Facts, a character's knowledge, beliefs and memories, and relationships are chosen by perspective and relevance inside the retrieval budget, so a secret stays out of the scene until someone in it learns it.
+- **Canonical Facts**: objective truths of the world, kept apart from what any character knows or believes. A Fact is always true or true since a story day, the list groups by story month, and Who knows this lists the characters who know, saw or believe it. Facts can be searched, filtered by source and retracted.
+- **Knowledge tab**: characters, creatures and factions hold Knowledge cards about the subjects they know. Access sets what they know about a subject: that it exists, which of its fields, and which of its connections. Statements hold knowledge and beliefs in the subject's own words, each with its kind, how it was learned and who told them, and beliefs read as aligned with or contradicting canon. Memories record experiences and the story day they happened on, and can be set aside or brought back. A memory Update entities writes from the story takes the story's current day. Property is a category for what a thing is made of, its condition or what examining it showed.
+- Look back on a sheet's Knowledge shows what someone held by the end of a past day, grouped by day, one day at a time.
 - A faction shares its Knowledge cards with its members, with everyone or everyone except the members you pick. What a member learns alone never becomes the faction's knowledge.
 - **Local knowledge**: characters and individual creatures can be Local to a Region or Area and read the Knowledge it holds in play, as members read a faction's. A Region or Area knows the places inside it and has its own Knowledge tab.
+- **Workplaces**: everyone who works at the same place or spot knows who the others are and their post.
+- **People they know**: the Knowledge tab of a character or creature marks several people at once who know them and whom they know back, and Everyone here knows each other in the Roleplay scene block does the same for the people in the scene. Only who they are is shared.
 - Knowledge covers structural connections too, such as who leads a faction or who owns an item, and each one reads as its own kind of connection.
 
 #### Worldbuild
-- **Spoilers**: an eye beside every field, list row, alias, skill, custom field and Knowledge statement hides it from whoever reads the sheet until they click it, and text written between || and || hides part of any written text. The AI still reads everything, Update entities keeps hidden text hidden, and exported packages carry what is hidden. A hidden spoiler is a solid bar the size of its words and stays open until the sheet is opened again, and in the editor, clicking or starting to delete a spoiler opens it.
-- A character with a birth date shows the age reached on the story's current date, and the chat context uses it. Setting a birthday replaces the stored age, and clearing it gives that age back.
-- **Texts inside the story**: a Writing Desk chapter can be marked as written inside an item, such as a journal, a letter or a notice, with an optional author. An item's sheet lists its pages in reading order, adds new ones and opens them in the Writing Desk. The AI reads them only when the item is named and within reach of the scene, as what the author claims rather than as fact, and they stay out of story search, Update entities and background chapters.
-- **Rules page**: Resources, Progression, Skills and Time costs live on their own page in Worldbuild. Exports carry the rules, optionally with each character's current values, and an import asks what to do when they differ.
-- **Portraits and scene backgrounds**: characters can have portraits and places framed scene backgrounds, both carried in exported packages.
-- **World Calendar**: a workspace can define its own calendar, with months, hours per day, leap years, eras that count forward or backward, seasons and a timeline origin. Worldbuild dates and roleplay time follow it, and changing a rule that no longer fits saved dates asks how to handle them before anything changes. Every world date is written with the same date control.
-- **Event occurrences**: an Event can record each time it happened, with its date, location, participants, faction audience, the memories participants keep and its lasting consequences on state, inventories and relationships. Occurrences can be edited and removed, and the records they created follow them.
-- **Templates**: each entity type has a template. Its Data sections can be renamed, reordered, hidden or added, and custom fields can be short or long text, a number range, a single or multiple choice, or one or more entity references. Each field can be required, sets whether the AI can read it, read and propose edits, or not see it, and sits alongside the built-in fields on every sheet.
-- **Relationships**: a character's relationships have a value, a title and a description written from that character's side, and the other side's view is shown as an Incoming perspective. A review shows the current bond beside the suggested change.
-- **Inventory**: characters and creatures carry items with a quantity, a condition and notes.
-- **Factions** have command and territory, a roster, former members and relations with other factions, with a stance from -100 to 100. Membership keeps when someone joined or left, since when they lead and whether they founded it, and retrieval reads it. Individual creatures can join factions.
-- Creatures can be a specific being or a group or species, each with its own entry in Create and its own sections. A specific being has a Species, suggested by Update entities when the text says it, and a species sets starting values and attribute bonuses for its members and lists them, like a race.
-- Character sheets show their roleplay state, with pending changes to approve, and say why someone progresses.
-- Locations have a Size: Region, Area, Place or Spot. Sizes follow how a place relates to a scene, not a genre, so a kingdom, a space station and a classroom all fit. The Type field keeps its free wording, and a location with no size works as before.
-- The location tree, pickers and sheets show each size with its own icon. When a location sits inside a smaller one, its sheet shows a warning but does not block the choice.
-- Update entities can suggest a size for a location from the kind of place your story names. The first Update entities run after this update reads every location's passages again, so it takes longer and costs more than usual.
-- The scene context names where the scene is and the places around it, for example "Crow Tavern (place), within Porto Velho (area), within Norvania (region)".
-- A place introduced during roleplay comes with a suggested size and a suggested parent location, both shown on the proposal. Approving it adds the location under that parent. A suggestion whose parent no longer exists adds the location without one.
-- Exported packages carry every part of a world, and the export shows what goes in the file and what stays out. Large worlds import much faster.
-- Exported packages include the Knowledge you wrote, with who knows what and how, and importing one recreates it in the new world. What the story recorded during play stays behind.
-- Importing a package shows what it holds before anything is written, and lets you keep your calendar or take the package's. Dates that do not fit the new calendar move to the nearest valid day or can be cleared.
+- **Create with AI**: bring an existing world into Worldbuild in one go. Give it your notes, a story bible, wiki pages or chapters as text, Markdown, Word or PDF, or SillyTavern character cards and lorebooks, and it lists the characters, places, factions and items they describe. Each one can be kept, merged with another or matched to a sheet you already have before anything is written. Update entities then fills the sheets from the source, a card's image becomes the portrait, and the imported text is deleted once every sheet has read it.
+- **Spoilers**: an eye beside every field, list row, alias, skill, custom field and Knowledge statement hides it from whoever reads the sheet until they click it, and text written between || and || hides part of any written text. The AI still reads everything, Update entities keeps hidden text hidden, and exported packages carry what is hidden.
+- **Rules page**: Resources, Conditions, Progression, Skills and Time costs live on their own page in Worldbuild, with one layout of tiles and a switch per rule, and show when a change is saving and whether it landed. A System's rules can be sent with every message, ahead of retrieval, with the tokens they add shown beside the switch.
+- **World Calendar**: a workspace can define its own calendar, with months, hours per day, leap years, eras that count forward or backward, seasons and a timeline origin. Worldbuild dates and roleplay time follow it, and changing a rule that no longer fits saved dates asks how to handle them before anything changes.
+- **Events**: an Event can record each time it happened, with its date, location, participants, faction audience, the memories participants keep and its lasting consequences on state, inventories and relationships. An event can keep hours or happen at a set time, a recurring one can last several days, and a weekly one can fall on chosen days of the world's week. The narrator reads an event's hours against the story clock.
+- **Templates**: each entity type has a template. Its Data sections can be renamed, reordered, hidden or added, and custom fields can be short or long text, a number range, a single or multiple choice, or one or more entity references. Each field can be required, has a default, sets whether the AI can read it, read and propose edits, or not see it, and its AI guidance is read by the narrator and Update entities. Changing a field's type converts the stored values and first names the entries that would lose theirs.
+- **Texts inside the story**: a Writing Desk chapter can be marked as written inside an item, such as a journal, a letter or a notice, with an optional author. The AI reads them only when the item is named and within reach of the scene, as what the author claims rather than as fact.
+- **Portraits and scene backgrounds**: characters can have portraits, framed at 3:4, and places framed scene backgrounds.
+- A character with a birth date shows the age reached on the story's current date, and the chat context uses it.
+- Characters have a gender, a Lives in place and Works at places or factions with a job. Character sheets show their roleplay state, with pending changes to approve.
+- **Relationships**: a character's relationships have a value, a title and a description written from that character's side, and the other side's view is shown as an Incoming perspective.
+- **Inventory**: characters and creatures carry items with a quantity, a condition and notes. Items gain Furniture, Art and Vehicle categories and more steps of abundance.
+- **Factions** have command and territory, a roster, former members and relations with other factions and people, with a stance from -100 to 100. Membership keeps when someone joined or left, since when they lead and whether they founded it. Individual creatures can join factions.
+- Creatures can be a specific being or a group or species. A specific being has a Species, and a species sets starting values and attribute bonuses for its members and lists them, like a race.
+- **Location sizes**: Region, Area, Place or Spot, each with its own icon. Sizes follow how a place relates to a scene, not a genre, so a kingdom, a space station and a classroom all fit. A location without a size takes one from what it contains and what holds it, Update entities can suggest one, and the scene context names where the scene is and the places around it. The first Update entities run after this update reads every location's passages again, so it takes longer and costs more than usual.
+- Recently changed on the world overview lists what happened to each entity, and an open sheet shows a breadcrumb back to Your world.
+- Exported packages carry every part of a world, with the Knowledge you wrote, the rules and optionally each character's current values, and a package identity and version. Importing one shows what it holds before anything is written, asks what to do when its rules differ, lets you keep your calendar or take the package's, and large worlds import much faster.
+
+#### Connections and models
+- **Extra headers** on OpenAI, OpenRouter and OpenAI-compatible connections, one `Name: value` per line and stored like the API key, so services such as OpenCode Go can be used. `{session}` becomes one id per workspace, and requests identify themselves as `Kallamo/<version>`.
+- **Fetch models** lists the models of OpenRouter, Anthropic, OpenAI, Google AI and OpenAI-compatible connections. Typing in the model field searches the list.
+- **Thinking models** on OpenRouter and OpenAI-compatible connections: Auto, Always or Never. Thinking models such as Qwen3, DeepSeek R1 and gpt-oss get room for their reasoning on top of the output limit, and Auto asks again once when a reply runs out while still reasoning.
+- Connections to KoboldCpp, llama.cpp, LM Studio and Ollama on this computer or the local network read the context size the server runs with and keep requests within it, unless the connection sets its own.
+- Local connections receive the response schema, so servers that turn it into a grammar keep Narrative State replies in shape. A server that refuses it is asked again without it.
 
 #### Retrieval, cost and safety
-- **Prompt Cache**: the stable part of each prompt is kept identical between turns, so providers that reuse a repeated prefix bill less for it. Anthropic, Claude on AWS Bedrock, and Claude and Gemini through OpenRouter are asked for that caching explicitly, and OpenAI, Gemini, other OpenRouter models and local servers reuse the prefix on their own. On OpenAI and OpenRouter each workspace sends its own cache key, so its turns reach the same cache. The cache lifetime follows the pace of the conversation, and the token panel shows what the provider read from and wrote to its cache for the reply, agentic retrieval and Narrative State, each on its own. Retrieved context goes next to your message, which lets the history be cached as well, and Settings can move it back into the system prompt.
-- Retrieval settings have a Worldbuild Entity Limit, the number of entities that reach the context as complete dossiers, a Worldbuild Breadth, how far connections are followed to find them, and a Workspace Documents Top-K.
-- With token or RAG diagnostics on, Writing Desk suggestions, analyses and AI notes show what each request cost, call by call, and what retrieval sent.
-- Before an update changes your data, Kallamo saves a verified copy of it. It keeps the last three copies, plus the one taken when you moved to a new version line, so a run of updates cannot remove your only copy of the data from the previous version. If the copy cannot be saved, the update does not touch your data, and when the disk is full Kallamo says how much space to free.
-- If an update cannot bring your data up to date, Kallamo puts the data back exactly as it was before the update and says so, instead of opening with half-updated data.
-- Settings > Advanced lists these copies under Update Safety Copies and has a Show Folder button. Restore Backup opens in that folder, so going back to a copy takes a few clicks.
+- **Retrieval Planner**: before each reply, it decides what to look up: who and what the turn names, past moments it calls back, what the characters know and the documents it needs. The scene and what is at stake always enter, and the rest fits a token ceiling. A faction lists its members and a place who works and lives there. Diagnostics show what each need cost.
+- **Prompt Cache**: the stable part of each prompt is kept identical between turns, so providers that reuse a repeated prefix bill less for it. Anthropic, Claude on AWS Bedrock, and Claude and Gemini through OpenRouter are asked for that caching explicitly, and OpenAI, Gemini, other OpenRouter models and local servers reuse the prefix on their own. On OpenAI and OpenRouter each workspace sends its own cache key. The cache lifetime follows the pace of the conversation, and the token panel shows what the provider read from and wrote to its cache. Retrieved context goes next to your message, which lets the history be cached as well, and Settings can move it back into the system prompt.
+- Retrieval settings have a Worldbuild Entity Limit, a Worldbuild Breadth and a Workspace Documents Top-K.
+- A reply says how many older messages and retrieved passages were left out to fit the context limit, and a reply whose context was trimmed shows a tag that opens archiving.
+- With token or RAG diagnostics on, Writing Desk suggestions, analyses and AI notes show what each request cost, call by call, and what retrieval sent. Writing Desk rewrites and analyses read the Facts and earlier scenes the passage is about.
+- Before an update changes your data, Kallamo saves a verified copy of it. It keeps the last three copies, plus the one taken when you moved to a new version line. If the copy cannot be saved, the update does not touch your data, and when the disk is full Kallamo says how much space to free.
+- If an update cannot bring your data up to date, Kallamo puts the data back exactly as it was before the update and says so. Settings > Advanced lists these copies under Update Safety Copies.
+
+#### Chat and layout
+- **Find in chat**: Ctrl+F searches the whole chat history, loading older messages to reach a match.
+- **Colored dialogue**: Settings > Appearance can color speech in replies, older ones included, following quotes, dashes or guillemets, in one of five colors or your own.
+- **Panels**: every side panel can be resized from its inner edge, and a double-click restores its width. Settings can reset the layout.
+- The Library opens from the title bar over the workspace, and Back returns to it.
 
 ### Changed
 - **A new interface**: Kallamo is redesigned from end to end, with one scale for depth, corner radius, motion and text, one set of icons with one icon per idea, and sentence-case labels. Panels rely on borders instead of stacked shadows, and a workspace without a background image gets its own tones.
 - **Chat**: replies show the profile that spoke, actions sit under each bubble, and diagnostics open as a structured report from the reply header. The composer has a context meter, a payload warning and a reply picker, and Settings moved to the title bar.
 - **Memory**: memory is grouped by how the AI reads it, always on, searchable and history, with sections that remember whether they are open, a menu on each row, new note and passage editors, and a summary log that splits roleplay archives into scenes with the character played. Archives keep each speaker's name, colour and time.
-- **Writing Desk**: chapters have one menu per row and can be dragged to the top level, folders show how many chapters they hold, and each row shows when the AI is working, a suggestion is ready or the AI's memory is updating. The chapter header gathers the folder, title, find, page setup, export, and Notes, Analyses and Directives with their counts. The toolbar groups text style, font, size and spacing into menus. Replace and Insert results show the profile and the words added and removed, and Analyze results open in their own Analyses history beside the text. While the AI works, the editor grays out until the result returns.
-- **Worldbuild**: sheets have a header tinted by type, framed fact grids and one style of section header, and Create opens the whole Data tab of the type. The sidebar shows how many of each type exist, each character's life status, a World row with Calendar, Facts, Rules and Entity types, and an aligned location tree. Worldbuild starts on the world overview and keeps its search, filters and scroll position while you switch tabs. Update entities runs in the background with progress, Stop and a list of failures to retry.
+- **Writing Desk**: chapters have one menu per row and can be dragged to the top level, folders show how many chapters they hold, and each row shows when the AI is working, a suggestion is ready or the AI's memory is updating. The chapter header gathers the folder, title, find, page setup, export, and Notes, Analyses and Directives with their counts. Replace and Insert results show the profile and the words added and removed, and Analyze results open in their own Analyses history beside the text.
+- **Worldbuild**: sheets have a header tinted by type, framed fact grids and one style of section header, and Create opens the whole Data tab of the type and sets every link a sheet can hold before it exists. The sidebar shows how many of each type exist, each character's life status, a World row with Calendar, Facts, Rules and Entity types, and an aligned location tree. Worldbuild starts on the world overview and keeps its search, filters and scroll position while you switch tabs. Update entities runs in the background with progress, Stop and a list of failures to retry.
 - **Configuration**: sections have their own navigation, profiles and workflows switch on and off with Edit in place, and Narrative State puts problems first and groups pending changes with Approve and Reject.
-- **Settings, Workspaces and the Library**: Settings is a full-screen page, the Library is a list with details beside it, and Workspaces has new cards with the latest story as a banner. Small dialogs share one frame, and exports show what goes in the file and what stays out.
-- In a roleplay, regenerating, editing or switching to another reply first undoes the story state of the reply it replaces, so the new reply is written from the state before it. Narrative State analyzes the reply you keep once, when the story continues or when you choose Update now, instead of once for every alternative you try. A replacement interrupted by closing the app is undone on the next start.
-- Reverting the chat, deleting a message or replacing a reply also removes what those turns wrote to the story: records, proposals, scene changes and inventory moves. What earlier removed turns left behind is cleaned up once on startup.
-- Narrative State reads the full perspective only of the characters present, and for characters only mentioned, just what touches the turn, and only the items within reach, so each update costs about a third of what it did. Its stable part comes first, so a provider can cache it between turns.
-- In a roleplay, agentic retrieval researches only what lies outside the scene. A message that stays among the people and the place already in the context uses the ordinary search, the planner is told which sheets the scene already carries, and a research turn that adds nothing ends the research.
+- **Settings, Workspaces and the Library**: Settings is a full-screen page, the Library is a list with details beside it, and Workspaces has new cards with the latest story as a banner. Small dialogs share one frame, and a connection with unsaved changes shows a bar that names what is unsaved and why Save cannot run yet.
+- **Local / OpenAI-compatible** is now **OpenAI-compatible**, for local servers and any other `/v1` API, and provider cards show their full name and description.
+- In a roleplay, regenerating, editing or switching to another reply first undoes the story state of the reply it replaces, so the new reply is written from the state before it. Narrative State analyzes the reply you keep once, when the story continues or when you choose Update now, instead of once for every alternative you try.
+- Reverting the chat, deleting a message or replacing a reply also removes what those turns wrote to the story: records, proposals, scene changes and inventory moves.
+- Narrative State reads the full perspective only of the characters present, short labels instead of IDs, and records cut to their opening and without repeats, with its stable part first so a provider can cache it between turns.
+- In a roleplay, agentic retrieval researches only what lies outside the scene, and a research turn that adds nothing ends the research.
 - The writer gets each lookup's three best passages, a one-line mention for entities only named in passing, and known relationships once and only when they touch the turn. Every provider receives the expected reply shape in its own form, with a retry without it when a provider refuses it.
-- Update entities reads the passage before a section of a list-shaped document, sends only the skills that matter to the entity, and cannot replace a written text with a much shorter one.
-- Tagging sends up to twelve passages per request, about half as many requests on long documents.
-- Deleting an entity also retires the Narrative State records about it and removes its Knowledge cards and scene entries, and the confirmation says how many. Merging two entities moves their story records, Knowledge and roleplay state to the one that remains, and an update already under way when the merge happens writes to it as well.
-- Opening Kallamo while it is already running brings the open window to the front instead of starting a second copy of the app.
-- Opening a workspace no longer moves the conversation after it appears. The roleplay layout and each reply's place and time are read before the chat is shown, and the view stays on the latest message while a reply streams, frames load or images arrive.
-- Switching between the workspace areas is faster. The chat stays open behind Writing, Worldbuild, Memory and Files and comes back where you were reading, Worldbuild shows its last list at once while it refreshes, and each area loads in the background before you open it.
-- Long conversations stay responsive. A streamed reply, a toast or an indexing update redraws only what changed, a new reply no longer re-reads the whole history, and older messages far from view are drawn only when you scroll to them.
-- Kallamo starts faster: code highlighting includes the common languages instead of every language, and screens load when they are first needed.
-- Turning Blur off in Settings removes every blur effect. Chat bubbles blur only over a background image, where the effect is visible.
-- In a world with sizes, a scene can move anywhere inside the region around it, however deep the scene's location is nested. Worlds without sizes keep the previous rule.
-- The minimum time a move between two locations costs uses their sizes. A move within one place is Micro, a walk within one area is Local, crossing into another area is Transit, and a trip between areas of a region is Macro. Moves the map cannot place are still Transit.
-- Pickers that ask where something is, such as a scene's location or a unique item's location, list places and spots first. The picker for a location's parent lists the largest locations first. A Spot is a room or enclosed space inside a place.
+- Update entities runs a sheet pass and a story pass, so played turns the story already read only update the sheet. It reads a long source in full in one run, with up to eight more passes for a sheet with evidence left over, gives empty fields a pass of their own, keeps lore to background and writes in the chosen system language even when the source is in another one. Places, items and species no longer receive personal relationships, and a written text cannot be replaced with a much shorter one.
 - Update entities tells its failures apart. A reply cut off before it produced anything, such as a reasoning model that spent its output on thinking, is retried with less evidence and more room, and only a malformed reply goes to the repair pass.
-- Button labels stay on one line, and a dialog whose buttons do not fit side by side stacks them.
+- Renaming an entity updates its name in the story and in the relationships that copied it. Deleting an entity also retires the Narrative State records about it and removes its Knowledge cards and scene entries, and merging two entities moves their story records, Knowledge and roleplay state to the one that remains.
+- Saving an item type as unique asks first when it would lose places or inventories, and its first holder keeps it. Switching between unique and item type no longer has to be saved before adding its owner, location, or where it is found and sold.
+- Tagging sends up to twelve passages per request, about half as many requests on long documents, and writing and deleting passages no longer slows down as the keyword index grows.
+- Propose unknown entities is on by default, so names the Tagger cannot match to an entry are suggested as new Worldbuild entries for you to review.
+- Selected entities stay selected after a bulk action, so another one can follow.
+- Opening Kallamo while it is already running brings the open window to the front instead of starting a second copy of the app.
+- Kallamo starts faster: the copy saved before an update runs in the background while the splash says so, code highlighting includes the common languages instead of every language, and screens and libraries load when they are first needed.
+- Opening a workspace no longer moves the conversation after it appears, and the view stays on the latest message while a reply streams, frames load or images arrive.
+- Switching between the workspace areas is faster. The chat stays open behind Writing, Worldbuild, Memory and Files and comes back where you were reading, and each area loads in the background before you open it.
+- Long conversations and worlds stay responsive. A streamed reply, a toast or an indexing update redraws only what changed, older messages far from view are drawn only when you scroll to them, long Worldbuild lists render only the rows on screen, and typing in a sheet no longer re-renders the lists around it.
+- Turning Blur off in Settings removes every blur effect. Chat bubbles blur only over a background image, where the effect is visible.
+- Button labels stay on one line, a dialog whose buttons do not fit side by side stacks them, tall dialogs scroll, and long tooltips widen and stop after twelve lines.
 
 ### Fixed
 - Claude Opus 4.7 and later, Sonnet 5 and Fable no longer fail with an error about temperature. Kallamo sends a temperature only to the Claude models that accept one, on Anthropic and on AWS Bedrock.
-- Narrative State, the Tagger, Update entities and the RAG Query Simulator stay within the workspace's MAX API Payload, like the chat. An oversized request used to reach the provider and be billed.
+- The Tagger, Update entities and the RAG Query Simulator stay within the workspace's MAX API Payload, like the chat. An oversized request used to reach the provider and be billed.
+- Stop ends the reply it was pressed for, and a stopped reply no longer shows up in the next one. Deleting your newest message also stops the reply it asked for.
+- A dropped connection names its cause instead of fetch failed.
+- Local servers stop when a model starts writing the user's turn.
+- Reasoning in `<reasoning>` tags stays out of history, archive and search, like `<think>`, and the context meter, automatic summaries and Summarize no longer count a reply's reasoning.
 - Deleting a workspace, chapter or profile removes everything it owned, and a failed delete shows an error. Leftovers from earlier deletes are cleaned up once on startup.
 - Deleting a connection clears it from every AI profile and AI role that used it, instead of leaving them pointing at a connection that no longer exists. Links left by earlier deletions are cleared on startup.
+- A deleted or merged entity no longer reaches the AI as a bare identifier, and records left behind by earlier deletes are cleaned up once on startup.
 - Renaming a choice option of a custom field keeps every value already stored with it.
 - Switching to another reply no longer loses it when saving the switch fails. The new reply is saved before the old one is removed.
 - Accepting every Update entities suggestion at once no longer fails on an entity that still carries chapter suggestions from an earlier version.
-- An import whose links the world rejects skips those links instead of failing, and a failed import leaves the calendar untouched.
-- Letting go of the mouse while framing a portrait or scene background no longer closes the window with an error.
+- Plain values written by Update entities no longer keep stray quotes.
+- Entities whose names differ only by a number, such as Room 1 and Room 3, are no longer flagged as duplicates of each other.
+- Text carried between passages starts at a sentence or word, never in the middle of one.
+- An import whose links the world rejects skips those links instead of failing.
 - Choosing a new workspace background and then cancelling keeps the old image.
 - Menus and popovers near the edge of the window stay fully visible.
 - Number fields can be cleared and typed again.
@@ -261,8 +161,6 @@ Roleplay Mode and a world that remembers. The story's state, what each character
 - The workspace menu on the dashboard stays open when clicked.
 - Row actions that appear on hover also appear when the row has keyboard focus.
 - A database whose updates ran before its base tables existed is repaired on startup.
-- The context meter, automatic summaries and Summarize no longer count a reply's reasoning, which is shown but never sent back to the model.
-- A deleted or merged entity no longer reaches the AI as a bare identifier, and records left behind by earlier deletes are cleaned up once on startup.
 
 ## [1.1.7] - 2026-09-14
 
