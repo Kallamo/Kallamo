@@ -337,8 +337,6 @@ function MainLayout() {
     settingsRequest,
     clearSettingsRequest,
     whatsNewOpen,
-    whatsNewType,
-    whatsNewVersion,
     closeWhatsNew,
     libraryOrigin,
     openLibrary
@@ -517,7 +515,7 @@ function MainLayout() {
           <ContextOverflowModal />
         )}
         {whatsNewOpen && (
-          <WhatsNewModal type={whatsNewType} version={whatsNewVersion} onClose={closeWhatsNew} />
+          <WhatsNewModal onClose={closeWhatsNew} />
         )}
       </Suspense>
     </div>

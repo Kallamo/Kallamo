@@ -74,8 +74,6 @@ export const AppProvider = ({ children }) => {
   // What's New modal: opens once per version bump (driven by the main process),
   // and can be reopened any time from Settings → About.
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [whatsNewType, setWhatsNewType] = useState('global');
-  const [whatsNewVersion, setWhatsNewVersion] = useState(null);
 
   const [showOverflowModal, setShowOverflowModal] = useState(false);
   const [overflowData, setOverflowData] = useState(null);
@@ -104,7 +102,7 @@ export const AppProvider = ({ children }) => {
     clearStreamDisplay();
   }, [activeChatId]);
 
-  const [updateStatus, setUpdateStatus] = useState('idle'); // 'idle' | 'available' | 'downloaded'
+  const [updateStatus, setUpdateStatus] = useState('idle'); // 'idle' | 'available' | 'downloaded' | 'outdated'
   const [updateVersion, setUpdateVersion] = useState('');
 
   // Progress and toasts update often and are read only by their overlays, so they live
@@ -113,6 +111,7 @@ export const AppProvider = ({ children }) => {
   const setReindexingProgress = reindexStore.set;
 
   const [updateOutdatedUrl, setUpdateOutdatedUrl] = useState('');
+  const [updatePlatform, setUpdatePlatform] = useState('');
 
   const [engineStatus, setEngineStatus] = useState({ installed: false, platform: '', arch: '' });
   const [engineDownloadStore] = useState(() => createStore(null)); // { status: 'idle'|'downloading'|'verifying'|'extracting'|'completed'|'error', loaded, total, percent, error }
@@ -184,11 +183,7 @@ export const AppProvider = ({ children }) => {
       setUiFlagsLoaded(true);
 
       const whatsNew = await api.getWhatsNewState();
-      if (whatsNew?.show) {
-        setWhatsNewType(whatsNew.type);
-        setWhatsNewVersion(whatsNew.version);
-        setWhatsNewOpen(true);
-      }
+      if (whatsNew?.show) setWhatsNewOpen(true);
 
       await refreshEngineStatus();
     } catch (error) {
@@ -263,6 +258,7 @@ export const AppProvider = ({ children }) => {
       setUpdateStatus('outdated');
       setUpdateVersion(data.version);
       setUpdateOutdatedUrl(data.url);
+      setUpdatePlatform(data.platform || '');
     }) : () => { };
 
     const unsubDownloadEngineProgress = api.onDownloadEngineProgress ? api.onDownloadEngineProgress((data) => {
@@ -458,14 +454,11 @@ export const AppProvider = ({ children }) => {
     api.setUiFlag(key);
   };
 
-  const openWhatsNew = () => {
-    setWhatsNewType('global');
-    setWhatsNewOpen(true);
-  };
+  const openWhatsNew = () => setWhatsNewOpen(true);
 
   const closeWhatsNew = () => {
     setWhatsNewOpen(false);
-    api.markWhatsNewSeen(whatsNewType);
+    api.markWhatsNewSeen('global');
   };
 
   const activeChat = chats.find(c => c.id === activeChatId);
@@ -500,7 +493,7 @@ export const AppProvider = ({ children }) => {
       apiProfiles, setApiProfiles,
       settings, setSettings, handleSaveSettings,
       uiFlags, uiFlagsLoaded, dismissHint,
-      whatsNewOpen, whatsNewType, whatsNewVersion, openWhatsNew, closeWhatsNew,
+      whatsNewOpen, openWhatsNew, closeWhatsNew,
       activeChatId, activeChat,
       ...chatSession,
       handleSaveProfile, handleDeleteProfile,
@@ -511,7 +504,7 @@ export const AppProvider = ({ children }) => {
       showOverflowModal, setShowOverflowModal, overflowData, handleRespondToOverflow,
       showErrorModal, setShowErrorModal, errorData, handleRespondToError,
       toastStore, showToast,
-      updateStatus, updateVersion, updateOutdatedUrl,
+      updateStatus, updateVersion, updateOutdatedUrl, updatePlatform,
       reindexStore,
       engineStatus, setEngineStatus, engineDownloadStore, setEngineDownloadProgress, refreshEngineStatus, downloadEngine, cancelEngineDownload, deleteEngine,
       electronAPI: api
