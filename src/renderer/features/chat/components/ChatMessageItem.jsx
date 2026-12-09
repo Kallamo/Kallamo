@@ -11,6 +11,7 @@ import { safeParseDebugNotice, safeParseJson } from '../diagnostic-format';
 import { MessageDiagnostics, diagnosticsFor } from './MessageDiagnostics';
 import { daylightFor } from '../../roleplay/daylight';
 import { formatFrameDate, formatFrameTime, formatFrameWeekday, sameFrameDate, shouldShowTimeTransition } from '../frame-format';
+import { appFileUrl } from '../../../../shared/app-file-url';
 
 const COPIED_FEEDBACK_MS = 2000;
 
@@ -126,7 +127,7 @@ function AttachedFiles({ files, isDocumentMode, softBlur }) {
   return (
     <div className={`flex flex-wrap gap-2 mb-2 select-none ${isDocumentMode ? 'justify-start w-full' : 'justify-end w-full'}`}>
       {files.map(file => {
-        const fileUrl = file.path ? `app-file:///${encodeURI(file.path.replace(/\\/g, '/'))}` : '';
+        const fileUrl = appFileUrl(file.path) || '';
         const hasThumbnail = isImage(file.name) || isVideo(file.name);
         return (
           <div

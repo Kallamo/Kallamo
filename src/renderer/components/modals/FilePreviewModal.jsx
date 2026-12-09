@@ -4,13 +4,14 @@ import Modal from '../ui/Modal';
 import { ToneTile, megabytes } from './ModalParts';
 import hljs from '../../utils/highlight';
 import 'highlight.js/styles/github-dark.css'; // dark code theme
+import { appFileUrl } from '../../../shared/app-file-url';
 
 export default function FilePreviewModal({ file, onClose }) {
   const [textContent, setTextContent] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const fileUrl = file?.path ? `app-file:///${encodeURI(file.path.replace(/\\/g, '/'))}` : '';
+  const fileUrl = appFileUrl(file?.path) || '';
   const ext = file?.name ? file.name.split('.').pop().toLowerCase() : '';
 
   const isImg = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext);

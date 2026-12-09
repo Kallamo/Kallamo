@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
+import { appFileUrl } from '../../../shared/app-file-url';
 
 // Portraits per workspace, shared by the Worldbuild list, the sheet and the roleplay panel,
 // so a new portrait shows everywhere without each view asking again.
@@ -30,4 +31,4 @@ export function usePortraits(workspaceId, api) {
 export const PortraitContext = createContext({});
 export const usePortraitOf = (entityId) => useContext(PortraitContext)[entityId] || null;
 
-export const portraitUrl = (portrait) => portrait?.imagePath ? `app-file:///${encodeURI(String(portrait.imagePath).replace(/\\/g, '/'))}` : null;
+export const portraitUrl = (portrait) => appFileUrl(portrait?.imagePath);

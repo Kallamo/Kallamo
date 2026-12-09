@@ -31,6 +31,7 @@ import { describeChange } from '../configuration/roleplay/NarrativeStateSection'
 import { describeSpanCheck } from '../chat/frame-format';
 import SEEDED_BY from '../../../shared/seed-provenance.json';
 import { openConfigurationSection } from '../configuration/open-section';
+import { appFileUrl } from '../../../shared/app-file-url';
 
 const EMPTY_SCENE = {
   locationId: null,
@@ -502,7 +503,7 @@ function RoleplayQuickPanel({
         typeLabels={typeLabels}
         resourcesOf={entityId => vitals.resources.get(entityId) || []}
         conditionsOf={conditionsOf}
-        backgroundUrl={background?.imagePath ? `app-file:///${background.imagePath.replace(/\\/g, '/')}` : null}
+        backgroundUrl={appFileUrl(background?.imagePath)}
         progress={vitals.progress}
         inventoryCount={inventory.length}
         onOpen={openPanel}

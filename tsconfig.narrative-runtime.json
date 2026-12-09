@@ -26,6 +26,7 @@
     "src/shared/entity-creation-policy.ts",
     "src/shared/calendar-ordinal.ts",
     "src/shared/spoilers.ts",
+    "src/shared/app-file-url.ts",
     "src/shared/world-age.ts",
     "src/shared/retrieval-settings-runtime.ts"
   ]

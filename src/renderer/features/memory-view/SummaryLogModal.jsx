@@ -5,8 +5,9 @@ import { formatTokens } from '../../components/ui/TokenBadge';
 import { parseMarkdown } from '../../utils/markdown';
 import { parseMessageContent } from '../chat/message-content';
 import { formatFrameDate, formatFrameTime, framePlaceKey, shouldShowTimeTransition } from '../chat/frame-format';
+import { appFileUrl } from '../../../shared/app-file-url';
 
-const fileUrl = path => `app-file:///${String(path).replace(/\\/g, '/')}`;
+const fileUrl = path => appFileUrl(String(path));
 
 const formatStamp = value => {
   if (!value) return '';

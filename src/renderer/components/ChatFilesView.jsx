@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Search, Folder, Pin, Trash2, Eye, Paperclip, FileText, Image as ImageIcon, Video, Music, Code } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import ConfirmDialog from './ui/ConfirmDialog';
+import { appFileUrl, appFilePath } from '../../shared/app-file-url';
 
 export default function ChatFilesView({
   chat,
@@ -52,7 +53,7 @@ export default function ChatFilesView({
               images.push({
                 name: filename,
                 size: 0, // Generated images don't have size info easily
-                path: imgUrl.startsWith('app-file://') ? imgUrl.replace('app-file:///', '') : imgUrl,
+                path: imgUrl.startsWith('app-file://') ? (appFilePath(imgUrl) ?? imgUrl) : imgUrl,
                 isAiGenerated: true,
                 url: imgUrl
               });
@@ -225,7 +226,7 @@ export default function ChatFilesView({
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
             {sortedFiles.map((file, idx) => {
               const fileType = getFileType(file.name);
-              const fileUrl = file.path ? `app-file:///${encodeURI(file.path.replace(/\\/g, '/'))}` : '';
+              const fileUrl = appFileUrl(file.path) || '';
 
               const isPinned = isFilePinned(file.name);
 

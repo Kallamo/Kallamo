@@ -41,6 +41,7 @@ import { forgetWorldbuildView } from '../features/worldbuild/worldbuildViewCache
 import { openConfigurationSection } from '../features/configuration/open-section';
 import Tooltip from './ui/Tooltip';
 import { firstActiveProfile, moveBetweenThreads, rebuildFailureMessage } from '../features/chat/thread-move-actions';
+import { appFileUrl } from '../../shared/app-file-url';
 
 // Within this distance of the end the reader counts as following the conversation.
 const FOLLOW_LATEST_THRESHOLD_PX = 96;
@@ -186,7 +187,7 @@ export default function ChatWorkspaceView() {
     };
     image.addEventListener('load', applyBackground, { once: true });
     image.addEventListener('error', applyBackground, { once: true });
-    image.src = `app-file:///${background.imagePath.replace(/\\/g, '/')}`;
+    image.src = appFileUrl(background.imagePath);
     if (image.complete) applyBackground();
   }, [activeChat.id]);
 
@@ -1196,7 +1197,7 @@ export default function ChatWorkspaceView() {
   };
 
   const bgStyle = hasBg ? {
-    backgroundImage: `url("app-file:///${effectiveBackground.replace(/\\/g, '/')}")`,
+    backgroundImage: `url("${appFileUrl(effectiveBackground)}")`,
     backgroundSize: 'cover',
     backgroundPosition: 'center',
     backgroundRepeat: 'no-repeat'
@@ -1435,7 +1436,7 @@ export default function ChatWorkspaceView() {
               {pendingFiles.length > 0 && (
                 <div className="flex w-full flex-wrap gap-3 px-1 pb-3 select-none animate-in fade-in slide-in-from-bottom-2 duration-200">
                   {pendingFiles.map(file => {
-                    const fileUrl = file.path ? `app-file:///${encodeURI(file.path.replace(/\\/g, '/'))}` : '';
+                    const fileUrl = appFileUrl(file.path) || '';
                     const hasThumbnail = isImage(file.name) || isVideo(file.name);
                     return (
                       <div key={file.name} className="relative flex items-center gap-2.5 rounded-xl border border-border-subtle bg-surface-panel/95 p-2 pr-4 text-xs text-text-secondary shadow-panel">

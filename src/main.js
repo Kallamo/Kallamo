@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const log = require('electron-log');
+const { appFilePath } = require('../dist-main/shared/app-file-url');
 
 log.transports.file.level = 'info';
 log.info('Kallamo starting...');
@@ -280,16 +281,8 @@ app.whenReady().then(async () => {
 
   protocol.handle('app-file', (request) => {
     try {
-      let rawPath = decodeURIComponent(request.url);
-
-      rawPath = rawPath.replace(/^app-file:\/{2,3}/i, '');
-
-      if (/^[a-zA-Z]\//.test(rawPath)) {
-        rawPath = rawPath[0] + ':' + rawPath.substring(1);
-      } else if (/^\/[a-zA-Z]\//.test(rawPath)) {
-        rawPath = rawPath[1] + ':' + rawPath.substring(2);
-      }
-
+      const rawPath = appFilePath(request.url, { windows: process.platform === 'win32' });
+      if (!rawPath) return new Response('Bad file address', { status: 400 });
       const filePath = path.normalize(rawPath);
 
       const ext = path.extname(filePath).toLowerCase();

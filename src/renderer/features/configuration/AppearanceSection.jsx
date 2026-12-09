@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ImageUp, Palette, Send } from 'lucide-react';
 import Button from '../../components/ui/Button';
 import { ConfigSection, FieldLabel } from './ConfigParts';
+import { appFileUrl } from '../../../shared/app-file-url';
 
-const fileUrl = path => `url("app-file:///${String(path).replace(/\\/g, '/')}")`;
+const fileUrl = path => `url("${appFileUrl(String(path))}")`;
 
 export default function AppearanceSection({ sectionRef, activeChat, handleSaveChat, electronAPI, showToast }) {
   const inputRef = useRef(null);

@@ -1,4 +1,5 @@
-export const coverUrl = (path) => (path && path.trim() ? `app-file:///${path.replace(/\\/g, '/')}` : null);
+import { appFileUrl } from '../../../shared/app-file-url';
+export const coverUrl = (path) => appFileUrl(path);
 
 // A roleplay leads with the place its scene is in; anything else, or a place without a picture, with its cover.
 export function leadImage(chat, { skipScene = false } = {}) {

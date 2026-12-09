@@ -13,6 +13,7 @@ import { PortraitContext, usePortraitOf } from '../worldbuild/portraits';
 import FramedImage from '../worldbuild/FramedImage';
 import { BlockHeader, useBlockHeader } from './RoleplayLayoutBlock';
 import ConditionChips, { heldDetail } from './ConditionChips';
+import { appFileUrl } from '../../../shared/app-file-url';
 
 export const PRESENCE = {
   participating: { label: 'Participating', icon: Swords, hint: 'Acts and speaks in the scene.' },
@@ -403,7 +404,7 @@ export function LocationHero({ locationId, locationName, locationOptions, onChan
   const [pickerOpen, setPickerOpen] = useState(false);
   const menuRef = useRef(null);
   const heroRef = useRef(null);
-  const imageUrl = background?.imagePath ? `app-file:///${background.imagePath.replace(/\\/g, '/')}` : null;
+  const imageUrl = appFileUrl(background?.imagePath);
   return (
     <div ref={heroRef} className={`relative overflow-hidden rounded-card border border-entity-location/30 ${imageUrl ? 'h-[9.5rem]' : 'h-[6.5rem] bg-gradient-to-br from-entity-location/12 to-transparent'}`}>
       {imageUrl && <img src={imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />}
