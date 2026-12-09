@@ -19,6 +19,7 @@ import AppearancePreview, { OptionTile } from '../../features/settings/Appearanc
 import UnsavedChangesBar, { useLeaveGuard } from '../../features/settings/UnsavedChangesBar';
 import { AI_ENGINE_ROLE_DEFINITIONS, SYSTEM_AI_LANGUAGES } from '../../../shared/contracts/ai-engine-roles';
 import retrievalSettingsContract from '../../../shared/retrieval-settings.json';
+import { orderEmbeddingModels } from '../../features/configuration/embedding-models';
 
 const RETRIEVAL_SETTING_DEFINITIONS = retrievalSettingsContract.definitions;
 const rangeProps = ({ min, max, step }) => ({ min, max, step });
@@ -117,6 +118,9 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
   // The provider's own list, once fetched for the open form; null until then.
   const [providerModels, setProviderModels] = useState(null);
   const [fetchingModels, setFetchingModels] = useState(false);
+  // The embedding connection's list, fetched from Settings > Embeddings; null until then.
+  const [embeddingProviderModels, setEmbeddingProviderModels] = useState(null);
+  const [fetchingEmbeddingModels, setFetchingEmbeddingModels] = useState(false);
   // What the open connection form started from; null while no form is open.
   const [connectionBaseline, setConnectionBaseline] = useState(null);
   const [connectionError, setConnectionError] = useState('');
@@ -557,6 +561,28 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
       setProviderModels(result.models);
     } finally {
       setFetchingModels(false);
+    }
+  };
+
+  const embeddingConnection = apiProfiles.find(profile => profile.id === embeddingApiProfileId);
+
+  const fetchEmbeddingModels = async () => {
+    if (!embeddingConnection) return;
+    let cfg = {};
+    try { cfg = JSON.parse(embeddingConnection.customConfig || '{}'); } catch { }
+    setFetchingEmbeddingModels(true);
+    try {
+      const result = await electronAPI.listProviderModels({
+        provider: embeddingConnection.provider,
+        baseUrl: embeddingConnection.baseUrl || '',
+        apiKey: embeddingConnection.apiKey || '',
+        extraHeaders: cfg.extraHeaders || ''
+      });
+      if (!result?.success) return showToast(result?.error || 'Could not list models.', 'error');
+      if (!result.models.length) return showToast('The server lists no models.', 'info');
+      setEmbeddingProviderModels(result.models);
+    } finally {
+      setFetchingEmbeddingModels(false);
     }
   };
 
@@ -1269,9 +1295,40 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
             description={<>A provider’s embedding model, such as <span className="font-mono text-xs">text-embedding-3-small</span> from OpenAI or <span className="font-mono text-xs">text-embedding-004</span> from Google.</>}
           />
           {embeddingEngine === 'external' && (
-            <div className="mb-2 ml-7 mt-1 flex flex-wrap gap-2.5">
-              <SelectMenu ariaLabel="Embedding connection" className="w-56" value={embeddingApiProfileId} onChange={value => updateSetting('advanced', 'embeddingApiProfileId', value)} options={[{ value: '', label: 'Choose a connection' }, ...connectionOptions]} />
-              <input value={embeddingModelName} onChange={e => updateSettingWithDebounce('embeddingModelName', e.target.value)} placeholder="text-embedding-3-small" aria-label="Embedding model" className={`${fieldClass} w-64 font-mono text-[0.8125rem]`} />
+            <div className="mb-2 ml-7 mt-1">
+              <div className="flex flex-wrap gap-2.5">
+                <SelectMenu ariaLabel="Embedding connection" className="w-56" value={embeddingApiProfileId} onChange={value => { setEmbeddingProviderModels(null); updateSetting('advanced', 'embeddingApiProfileId', value); }} options={[{ value: '', label: 'Choose a connection' }, ...connectionOptions]} />
+                <input value={embeddingModelName} onChange={e => updateSettingWithDebounce('embeddingModelName', e.target.value)} placeholder="text-embedding-3-small" aria-label="Embedding model" className={`${fieldClass} w-64 font-mono text-[0.8125rem]`} />
+                {LISTS_MODELS.includes(embeddingConnection?.provider) && (
+                  <Button type="button" variant="subtle" size="sm" icon={RefreshCw} onClick={fetchEmbeddingModels} disabled={fetchingEmbeddingModels}>{fetchingEmbeddingModels ? 'Fetching…' : 'Fetch models'}</Button>
+                )}
+              </div>
+              {embeddingProviderModels && (() => {
+                // The model field doubles as the search; a name the server does not list can still be typed.
+                const matches = orderEmbeddingModels(embeddingProviderModels, embeddingModelName)
+                  .filter(id => id !== embeddingModelName.trim());
+                return (
+                  <div className="mt-2.5 max-w-[34rem] rounded-lg border border-tint/[0.055] px-2.5 py-2">
+                    <div className="mb-1.5 flex items-center gap-2 px-1 text-xs text-text-subtle">
+                      <span className="flex-1">{matches.length} of {embeddingProviderModels.length} from the provider, embedding models first. Type in the field to search.</span>
+                      <IconButton icon={X} label="Close the provider list" size="sm" onClick={() => setEmbeddingProviderModels(null)} />
+                    </div>
+                    <div className="max-h-56 overflow-y-auto">
+                      {matches.slice(0, PROVIDER_MODELS_SHOWN).map(id => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => { updateSettingWithDebounce('embeddingModelName', id); setEmbeddingProviderModels(null); }}
+                          className="flex w-full items-center rounded-md px-2 py-1.5 text-left font-mono text-[0.8125rem] text-text-secondary transition-colors hover:bg-tint/[0.05]"
+                        >
+                          <span className="min-w-0 flex-1 truncate">{id}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {matches.length > PROVIDER_MODELS_SHOWN && <p className="mt-1.5 px-1 text-xs text-text-subtle">Showing the first {PROVIDER_MODELS_SHOWN}. Type to narrow the list.</p>}
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>
