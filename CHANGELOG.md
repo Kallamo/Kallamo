@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Kallamo are documented in this file. Version numbers reflect the change for the people using Kallamo. From 2.0.0, a major release brings a feature that changes what Kallamo is, a minor release adds features on top of it, and a patch release only fixes. Before 2.0.0, minor releases were named milestones and patch releases also refined.
+All notable changes to Kallamo are documented in this file. Version numbers reflect the change for the people using Kallamo. From 2.0.0, a major release brings a feature that changes what Kallamo is, a minor release adds something new to learn, such as a mode, a panel or a workflow, and a patch release fixes and improves what you already use, including small additions like an extra option or action. Before 2.0.0, minor releases were named milestones.
 
 ## [2.0.0] - 2026-12-04
 
