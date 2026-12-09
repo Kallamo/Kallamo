@@ -2,6 +2,27 @@
 
 All notable changes to Kallamo are documented in this file. Version numbers reflect the change for the people using Kallamo. From 2.0.0, a major release brings a feature that changes what Kallamo is, a minor release adds something new to learn, such as a mode, a panel or a workflow, and a patch release fixes and improves what you already use, including small additions like an extra option or action. Before 2.0.0, minor releases were named milestones.
 
+## [2.0.1] - 2026-12-09
+
+### Added
+- **Fetch models** in Settings > Embeddings, when the chosen connection lists its models. Embedding models come first, typing in the model field narrows the list, and picking one fills the field. A name the server does not list can still be typed.
+- What's New lists every release of the 2.0 line, newest first. Each release opens on its own, with how many things it added, changed and fixed, and the filter works across all of them.
+- After a patch update, a **What's new in 2.0.1** pill in the title bar opens the window on that patch's notes. Coming from an older minor version opens the overview by itself, as a new major version does.
+
+### Changed
+- The Windows shortcuts and the installed apps list show just "Kallamo" instead of the tagline. Linux menus keep the description.
+
+### Fixed
+- On Linux, Searchable memories and .txt files index again with the built-in embedding model. A library it needs stayed packed inside the app and could not load.
+- On Linux, portraits, scene backgrounds, workspace covers, attachments and the other images you add show again. Images whose path has a `#` or `%` also load.
+- A unique item a character picks up from where it lies reaches their inventory, equipped when the story says they put it on. When a pickup cannot be recorded, the item stays among the scene's objects instead of disappearing from both.
+- The Narrative State review says "nothing" when a scene has no objects, instead of "no one".
+- A Summarize that fails shows what went wrong instead of a generic error.
+- Deleting the connection Embeddings use sends them back to the model on this computer, which indexes your documents and memories again, instead of leaving a missing connection that made every search fail without a word. The delete dialog says so first. The Narrative State story pass is also released from a deleted connection.
+- A reply whose search through documents and memories failed says so under the message, with the reason.
+- Changing the embedding engine, connection or model no longer leaves search unable to find what was indexed before. Going back to the model on this computer re-indexes on its own. For a connection, Settings > Embeddings shows how many passages need it and a **Re-index now** button, since each passage is a request the provider may charge for. Until then, replies say the index is out of date.
+- Re-indexing also covers workspace documents and imported sources, which kept their old vectors before.
+
 ## [2.0.0] - 2026-12-04
 
 Roleplay Mode and a world that remembers. The story runs on Umwelt, the epistemic state engine by Kallamo: what happened, what each character knows and when, kept as records the AI reads from the right point of view. Worldbuild grows into the rulebook of the world, the reply reads what each turn needs, and the whole app is redesigned around them. New installs start with Evenwell, a guided roleplay story.
