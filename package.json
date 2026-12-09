@@ -1,6 +1,6 @@
 {
   "name": "kallamo",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Kallamo",
   "desktopName": "Kallamo",
   "main": "src/main.js",
