@@ -461,6 +461,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.off('update-downloaded', listener);
   },
 
+  getEmbeddingIndexStatus: (pending) => ipcRenderer.invoke('get-embedding-index-status', pending),
+  reindexEmbeddings: (expected) => ipcRenderer.invoke('reindex-embeddings', expected),
+
   // --- RAG RE-INDEX PROGRESS ---
   onReindexProgress: (callback) => {
     const listener = (event, data) => callback(data);

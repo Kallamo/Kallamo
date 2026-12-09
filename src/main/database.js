@@ -21,6 +21,7 @@ const {
   UNKNOWN_VERSION
 } = require('./database/migration-backup');
 const dataDirectories = require('./database/data-dir');
+const { releaseAdvancedConnections } = require('./features/llm/connection-release');
 const { takePreparedBackup } = require('./database/pre-update-backup');
 
 const appDataPath = dataDirectories.appDataPath();
@@ -1190,26 +1191,21 @@ function seedOnboarding() {
   }
 }
 
-// Nothing may keep pointing at a deleted connection, or it shows as linked. Embedding is left
-// as set: changing it means reindexing, and its settings already flag a missing connection.
-const CONNECTION_ROLES = ['system', 'tagger', 'summarizer', 'narrativeState', 'retrievalPlanner'];
+// Nothing may keep pointing at a deleted connection, or it shows as linked.
 function releaseMissingConnections() {
   const missing = "apiProfileId IS NOT NULL AND apiProfileId NOT IN (SELECT id FROM api_profiles)";
   db.prepare(`UPDATE writing_profiles SET apiProfileId = NULL, model = NULL WHERE ${missing}`).run();
   const row = db.prepare("SELECT value FROM settings WHERE key = 'advanced'").get();
   let advanced = null;
   try { advanced = row ? JSON.parse(row.value) : null; } catch { advanced = null; }
-  if (!advanced) return;
+  if (!advanced) return { embeddingReleased: false };
   const known = new Set(db.prepare('SELECT id FROM api_profiles').all().map(r => r.id));
-  let changed = false;
-  for (const role of CONNECTION_ROLES) {
-    const id = advanced[`${role}ApiProfileId`];
-    if (!id || known.has(id)) continue;
-    advanced[`${role}ApiProfileId`] = '';
-    advanced[`${role}ModelName`] = '';
-    changed = true;
-  }
-  if (changed) db.prepare("UPDATE settings SET value = ? WHERE key = 'advanced'").run(JSON.stringify(advanced));
+  const released = releaseAdvancedConnections(advanced, known);
+  if (!released.changed) return { embeddingReleased: false };
+  db.prepare("UPDATE settings SET value = ? WHERE key = 'advanced'").run(JSON.stringify(released.advanced));
+  // Without the local model's stamp, the re-index check rebuilds the vectors the old model made.
+  if (released.embeddingReleased) db.prepare("DELETE FROM settings WHERE key = 'rag_model_metadata'").run();
+  return { embeddingReleased: released.embeddingReleased };
 }
 db.releaseMissingConnections = releaseMissingConnections;
 

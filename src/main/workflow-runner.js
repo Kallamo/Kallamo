@@ -149,8 +149,21 @@ const {
     chunkText,
     vectorizeChunks,
     insertChunksToDb,
-    loadMemoryBlockChunks
+    loadMemoryBlockChunks,
+    takeQueryEmbeddingFailure,
+    RAG_MODEL_ID,
+    RAG_MODEL_DIM
 } = require('./rag-service');
+const { readEmbeddingIndexState } = require('./features/knowledge/embedding-index');
+
+// Passages indexed by another embedding model cannot be found by meaning until they are re-indexed.
+function embeddingIndexStale() {
+    try {
+        return readEmbeddingIndexState(db, { model: RAG_MODEL_ID, dimension: RAG_MODEL_DIM }).state === 'stale';
+    } catch {
+        return false;
+    }
+}
 
 let activeRun = null;
 let errorDeferred = null;
@@ -749,6 +762,7 @@ async function runWorkflow({ chatId, thread: requestedThread, messageContent, ta
         let historyDropped = 0;
         let retrievalOmitted = 0;
         let agenticDegraded = false;
+        takeQueryEmbeddingFailure();
         let lastAgenticTrajectory = null;
         let retrievalPath = '';
         let retrievalGateReason = '';
@@ -1521,7 +1535,7 @@ async function runWorkflow({ chatId, thread: requestedThread, messageContent, ta
                         agenticRagContextGathered: capDebugText(lastAgenticRagContextGathered),
                         ...(lastAgenticTrajectory ? { agenticTrajectory: lastAgenticTrajectory } : {})
                     } : {}),
-                    context: { historySent, historyDropped, retrievalOmitted, agenticDegraded, retrievalPath, retrievalGateReason, payloadLimit: finalPayloadLimit },
+                    context: { historySent, historyDropped, retrievalOmitted, agenticDegraded, searchFailure: takeQueryEmbeddingFailure(), indexStale: embeddingIndexStale(), retrievalPath, retrievalGateReason, payloadLimit: finalPayloadLimit },
                     ...(finalTruncated ? { truncated: true, finishReason: finalFinishReason } : {}),
                     tokens: legacyTokens
                 },

@@ -498,13 +498,14 @@ ipcMain.handle('save-api-profile', async (event, profile) => {
 
 ipcMain.handle('delete-api-profile', async (event, id) => {
   try {
-    db.transaction(() => {
+    const { embeddingReleased } = db.transaction(() => {
       db.prepare('DELETE FROM api_profiles WHERE id = ?').run(id);
       db.prepare('DELETE FROM token_calibration WHERE apiProfileId = ?').run(id);
-      db.releaseMissingConnections();
+      return db.releaseMissingConnections();
     })();
     require('./features/llm/token-calibration').forgetTokenCalibration(id);
-    return { success: true };
+    if (embeddingReleased) performReindexIfNeeded();
+    return { success: true, embeddingReleased };
   } catch (e) {
     console.error("Error deleting API profile:", e);
     throw e;
@@ -5835,8 +5836,12 @@ ipcMain.handle('save-settings', async (event, settingsObj) => {
   try {
     const { withNormalizedRetrievalSettings } = require('../shared/retrieval-settings');
     const insert = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
+    const before = readEmbeddingIndexState(db, LOCAL_EMBEDDING).identity;
     insert.run('interface', JSON.stringify(settingsObj.interface || {}));
     insert.run('advanced', JSON.stringify(withNormalizedRetrievalSettings(settingsObj.advanced || {})));
+    // Going back to the local model costs nothing, so its re-index starts at once.
+    const after = readEmbeddingIndexState(db, LOCAL_EMBEDDING).identity;
+    if (after.engine === 'local' && !sameIdentity(before, after)) performReindexIfNeeded();
     return { success: true };
   } catch (e) {
     console.error("Error saving settings to SQLite:", e);
@@ -6679,29 +6684,34 @@ ipcMain.handle('variables:delete', async (event, id) => {
   }
 });
 
-// --- STARTUP RAG MODEL RE-INDEXING ---
-// Re-vectorizes everything when the local embedding model changes.
+// --- RAG RE-INDEXING ---
+// Re-vectorizes everything when the index was made by another embedding engine, connection or model.
+// The local model runs on its own; a connection is paid per passage, so it only runs when asked.
 const { app } = require('electron');
+const { readEmbeddingIndexState, writeIndexStamp, sameIdentity } = require('./features/knowledge/embedding-index');
+const LOCAL_EMBEDDING = { model: RAG_MODEL_ID, dimension: RAG_MODEL_DIM };
+let reindexRun = null;
 
-async function performReindexIfNeeded() {
+function performReindexIfNeeded(options = {}) {
+  if (!reindexRun) reindexRun = runReindex(options).finally(() => { reindexRun = null; });
+  return reindexRun;
+}
+
+async function runReindex({ allowConnection = false } = {}) {
   try {
     const { isLocalEngineInstalled } = require('./rag-service');
+    const { state, identity } = readEmbeddingIndexState(db, LOCAL_EMBEDDING);
+    if (state !== 'stale') return { success: true, reindexed: false };
 
-    let embeddingEngine = 'local';
-    try {
-      const rowAdvanced = db.prepare("SELECT value FROM settings WHERE key = 'advanced'").get();
-      if (rowAdvanced) {
-        const advanced = JSON.parse(rowAdvanced.value);
-        embeddingEngine = advanced.embeddingEngine || 'local';
+    if (identity.engine === 'external') {
+      if (!allowConnection) {
+        console.log('[Re-Index] The index was made by another embedding model; waiting for Re-index in Settings.');
+        return { success: false, reindexed: false };
       }
-    } catch (e) { }
-
-    if (embeddingEngine !== 'local') {
-      console.log('[Re-Index] External embedding engine selected. Skipping local model re-index.');
-      return;
-    }
-
-    if (!isLocalEngineInstalled()) {
+      if (!identity.apiProfileId || !identity.model) {
+        return { success: false, reindexed: false, message: 'Choose the connection and model for embeddings first.' };
+      }
+    } else if (!isLocalEngineInstalled()) {
       console.log('[Re-Index] Local embedding engine is not installed. Skipping background re-indexing.');
       const windows = BrowserWindow.getAllWindows();
       if (windows.length > 0 && !windows[0].webContents.isDestroyed()) {
@@ -6710,37 +6720,10 @@ async function performReindexIfNeeded() {
           message: 'Download the Local AI Engine to finish indexing.'
         });
       }
-      return;
+      return { success: false, reindexed: false };
     }
 
-    const metaRow = db.prepare("SELECT value FROM settings WHERE key = 'rag_model_metadata'").get();
-    let needsReindex = false;
-
-    if (metaRow) {
-      try {
-        const meta = JSON.parse(metaRow.value);
-        if (meta.model !== RAG_MODEL_ID || meta.dimension !== RAG_MODEL_DIM) {
-          needsReindex = true;
-        }
-      } catch (e) {
-        needsReindex = true;
-      }
-    } else {
-      const chunkCount = db.prepare('SELECT COUNT(*) as cnt FROM knowledge_chunks').get();
-      if (chunkCount && chunkCount.cnt > 0) {
-        needsReindex = true;
-      } else {
-        db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(
-          'rag_model_metadata',
-          JSON.stringify({ model: RAG_MODEL_ID, dimension: RAG_MODEL_DIM })
-        );
-        return;
-      }
-    }
-
-    if (!needsReindex) return;
-
-    console.log('[Re-Index] Model mismatch detected. Starting background re-indexing...');
+    console.log(`[Re-Index] Index made by another embedding model. Re-indexing with ${identity.engine === 'local' ? 'the local model' : identity.model}...`);
 
     const windows = BrowserWindow.getAllWindows();
     const sender = windows.length > 0 ? windows[0].webContents : null;
@@ -6750,16 +6733,16 @@ async function performReindexIfNeeded() {
       }
     };
 
-    sendProgress({ status: 'started', message: 'Upgrading Knowledge Base...' });
+    sendProgress({ status: 'started', message: 'Re-indexing documents and memories...' });
 
-    // Pre-flight: make sure the embedding pipeline actually loads before touching any data.
+    // Pre-flight: one embedding must work before any stored vector is touched.
     try {
-      const { getEmbeddingPipeline } = require('./rag-service');
-      await getEmbeddingPipeline();
+      await generateEmbeddingVector('Kallamo', false);
     } catch (preflightErr) {
-      console.error('[Re-Index] Embedding pipeline failed to load. Aborting WITHOUT stamping:', preflightErr);
-      sendProgress({ status: 'error', message: `Re-indexing aborted: embedding model failed to load.` });
-      return; // <-- critical: do NOT proceed, do NOT stamp
+      console.error('[Re-Index] Embedding failed before re-indexing. Aborting WITHOUT stamping:', preflightErr);
+      const reason = String(preflightErr?.message || preflightErr).replace(/^\[[A-Z_]+\]\s*/, '');
+      sendProgress({ status: 'error', message: `Re-indexing stopped before it began: ${reason}` });
+      return { success: false, reindexed: false, message: reason };
     }
 
     let successCount = 0;
@@ -6880,6 +6863,30 @@ async function performReindexIfNeeded() {
       }
     }
 
+    // Documents, imports and every other kind of passage keep their text and get a new vector.
+    const otherChunks = db.prepare(
+      "SELECT id, text FROM knowledge_chunks WHERE ownerType NOT IN ('chat_memory', 'profile_kb', 'chat_kb') AND id NOT LIKE 'manual_%'"
+    ).all();
+    let otherProcessed = 0;
+    for (const chunk of otherChunks) {
+      try {
+        const newVector = await generateEmbeddingVector(chunk.text, false);
+        db.prepare('UPDATE knowledge_chunks SET vector = ? WHERE id = ?').run(JSON.stringify(newVector), chunk.id);
+        successCount++;
+      } catch (e) {
+        failureCount++;
+        console.error(`[Re-Index] Failed to re-vectorize chunk ${chunk.id}:`, e);
+      }
+      otherProcessed++;
+      sendProgress({
+        status: 'running',
+        phase: 'documents',
+        current: otherProcessed,
+        total: otherChunks.length,
+        message: `Re-indexing documents (${otherProcessed}/${otherChunks.length})...`
+      });
+    }
+
     const manualChunks = db.prepare(
       "SELECT * FROM knowledge_chunks WHERE id LIKE 'manual_%'"
     ).all();
@@ -6908,21 +6915,24 @@ async function performReindexIfNeeded() {
       });
     }
 
-    if (failureCount === 0) {
-      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(
-        'rag_model_metadata',
-        JSON.stringify({ model: RAG_MODEL_ID, dimension: RAG_MODEL_DIM })
-      );
-      sendProgress({ status: 'completed', message: 'Knowledge Base upgrade complete!' });
+    // Settings changed during the run: these vectors belong to neither model, so the stamp stays old.
+    const finished = readEmbeddingIndexState(db, LOCAL_EMBEDDING).identity;
+    if (failureCount === 0 && sameIdentity(finished, identity)) {
+      writeIndexStamp(db, identity);
+      sendProgress({ status: 'completed', message: 'Documents and memories are indexed again.' });
       console.log(`[Re-Index] Completed successfully. ${successCount} chunks re-indexed.`);
-    } else {
-      // Do NOT stamp, leaves the old stamp so the next launch retries.
-      sendProgress({
-        status: 'error',
-        message: `Re-indexing incomplete: ${failureCount} chunk(s) failed. Will retry on next launch.`
-      });
-      console.error(`[Re-Index] ${failureCount} failures, ${successCount} successes. Stamp NOT written; will retry.`);
+      return { success: true, reindexed: true };
     }
+    // Do NOT stamp: the old stamp keeps the index marked out of date.
+    const retry = identity.engine === 'local' ? 'Will retry on next launch.' : 'Run Re-index again in Settings > Embeddings.';
+    sendProgress({
+      status: 'error',
+      message: failureCount
+        ? `Re-indexing incomplete: ${failureCount} passage(s) failed. ${retry}`
+        : `The embedding settings changed while re-indexing. ${retry}`
+    });
+    console.error(`[Re-Index] ${failureCount} failures, ${successCount} successes. Stamp NOT written; will retry.`);
+    return { success: false, reindexed: false };
 
   } catch (error) {
     console.error('[Re-Index] Fatal error during re-indexing:', error);
@@ -6933,8 +6943,28 @@ async function performReindexIfNeeded() {
         message: `Re-indexing failed: ${error.message}`
       });
     }
+    return { success: false, reindexed: false, message: error.message };
   }
 }
+
+ipcMain.handle('get-embedding-index-status', async (event, pending = null) => {
+  try {
+    const { state, chunkCount } = readEmbeddingIndexState(db, LOCAL_EMBEDDING, pending);
+    return { state, chunkCount, running: Boolean(reindexRun) };
+  } catch (e) {
+    console.error('Error reading the embedding index status:', e);
+    return { state: 'current', chunkCount: 0, running: false };
+  }
+});
+
+// Settings may still be saving the model name; a paid run must use the model the user sees.
+ipcMain.handle('reindex-embeddings', async (event, expected) => {
+  const saved = readEmbeddingIndexState(db, LOCAL_EMBEDDING).identity;
+  if (expected && !sameIdentity(saved, readEmbeddingIndexState(db, LOCAL_EMBEDDING, expected).identity)) {
+    return { success: false, message: 'Settings are still saving. Try again in a moment.' };
+  }
+  return performReindexIfNeeded({ allowConnection: true });
+});
 
 async function autoDownloadEngineIfNeeded() {
   try {

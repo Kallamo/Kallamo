@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useApp } from '../../context/AppContext';
+import { useApp, useReindexingProgress } from '../../context/AppContext';
 import { X, ExternalLink, Plus, Eye, EyeOff, Layers, HardDrive, Trash2, FolderOpen, RefreshCw, Cpu, Database, Palette, AlertTriangle, Sparkles, FileSearch, Plug, Zap, Activity, ArrowLeft, Search, Server, MoreHorizontal, Copy, Pencil, Info, GitPullRequest, Drama, Tags, Route, Archive, Languages, CircleOff, RotateCcw } from 'lucide-react';
 import Logo, { Logotype, ReedPen } from '../../logo';
 import Toggle from '../ui/Toggle';
@@ -188,6 +188,12 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
     ];
     for (const [current, setId, setModel] of roles) {
       if (current === id) { setId(''); setModel(''); }
+    }
+    if (embeddingApiProfileId === id) {
+      setEmbeddingApiProfileId('');
+      setEmbeddingModelName('');
+      setEmbeddingProviderModels(null);
+      if (embeddingEngine === 'external') setEmbeddingEngine('local');
     }
   };
   const [agenticGate, setAgenticGate] = useState(settings.advanced.agenticGate || 'auto');
@@ -565,6 +571,31 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
   };
 
   const embeddingConnection = apiProfiles.find(profile => profile.id === embeddingApiProfileId);
+
+  // Read against what the form shows, so the notice follows a change before it is saved.
+  const [indexStatus, setIndexStatus] = useState(null);
+  const [reindexBusy, setReindexBusy] = useState(false);
+  const reindexProgress = useReindexingProgress();
+  const pendingEmbedding = { embeddingEngine, embeddingApiProfileId, embeddingModelName };
+  useEffect(() => {
+    if (!electronAPI?.getEmbeddingIndexStatus) return undefined;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      electronAPI.getEmbeddingIndexStatus(pendingEmbedding).then(status => { if (!cancelled) setIndexStatus(status); }).catch(() => {});
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [embeddingEngine, embeddingApiProfileId, embeddingModelName, reindexProgress?.status]);
+
+  const reindexEmbeddings = async () => {
+    setReindexBusy(true);
+    try {
+      const result = await electronAPI.reindexEmbeddings(pendingEmbedding);
+      if (result?.message && !result.success) showToast(result.message, 'error');
+      setIndexStatus(await electronAPI.getEmbeddingIndexStatus(pendingEmbedding));
+    } finally {
+      setReindexBusy(false);
+    }
+  };
 
   const fetchEmbeddingModels = async () => {
     if (!embeddingConnection) return;
@@ -1332,6 +1363,26 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
             </div>
           )}
         </div>
+        {indexStatus?.state === 'stale' && (() => {
+          const throughConnection = embeddingEngine === 'external';
+          const ready = !throughConnection || (embeddingConnection && embeddingModelName.trim());
+          return (
+            <div className="border-t border-tint/[0.055] px-[1.125rem] py-3">
+              <p className="flex items-start gap-2 text-[0.8125rem] text-status-warning">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Your documents and memories ({indexStatus.chunkCount} passages) were indexed with another embedding model, so search by meaning misses them until they are indexed again.
+                  {throughConnection && embeddingConnection ? ` Each passage is one request to ${embeddingConnection.name}, which the provider may charge for.` : ''}
+                </span>
+              </p>
+              <div className="ml-[1.375rem] mt-2.5">
+                <Button type="button" variant="subtle" size="sm" icon={RefreshCw} onClick={reindexEmbeddings} disabled={!ready || indexStatus.running || reindexBusy}>
+                  {indexStatus.running || reindexBusy ? 'Re-indexing…' : 'Re-index now'}
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
       </SettingsGroup>
       <SettingsGroup title="On this computer" id="embedding-runtime-config">
         <SettingsRow label="Runs on" description="Native is the stable choice. WebAssembly is the fallback.">
@@ -1701,9 +1752,7 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
       {connectionToDelete && (
         <ConfirmDialog
           title={`Delete ${connectionToDelete.name}?`}
-          message={deleteUsers.profiles.length || deleteUsers.engine.length
-            ? `${describeUsers(deleteUsers)} will stop replying until ${deleteUsers.profiles.length + deleteUsers.engine.length === 1 ? 'it gets' : 'they get'} another connection.`
-            : 'Nothing uses it right now.'}
+          message={deleteMessage(deleteUsers)}
           actions={[
             { label: 'Cancel', variant: 'ghost', onClick: () => setConnectionToDelete(null) },
             { label: 'Delete connection', variant: 'danger', autoFocus: true, onClick: async () => { const id = connectionToDelete.id; setConnectionToDelete(null); await handleDeleteApiProfile(id); forgetConnection(id); } },
@@ -1873,6 +1922,16 @@ const BREADTH_COPY = {
   balanced: 'Balanced follows one step of relationships around each match.',
   broad: 'Broad follows up to two steps, for wide world questions.',
 };
+
+// Embeddings do not stop: they go back to the local model, which indexes everything again.
+function deleteMessage({ profiles, engine }) {
+  const replying = { profiles, engine: engine.filter(role => role !== 'Embeddings') };
+  const count = replying.profiles.length + replying.engine.length;
+  const parts = [];
+  if (count) parts.push(`${describeUsers(replying)} will stop replying until ${count === 1 ? 'it gets' : 'they get'} another connection.`);
+  if (engine.includes('Embeddings')) parts.push('Embeddings go back to the model on this computer, and your knowledge and memories are indexed again with it.');
+  return parts.join(' ') || 'Nothing uses it right now.';
+}
 
 function describeUsers({ profiles, engine }) {
   const names = profiles.map(profile => profile.name);

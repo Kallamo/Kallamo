@@ -593,6 +593,23 @@ function loadOwnerCandidates(ownerIds, ownerType) {
     }));
 }
 
+// A search whose query cannot be embedded returns nothing; the reply reads this to say so.
+let queryEmbeddingFailure = null;
+function takeQueryEmbeddingFailure() {
+    const failure = queryEmbeddingFailure;
+    queryEmbeddingFailure = null;
+    return failure;
+}
+
+async function embedSearchQuery(queryText) {
+    try {
+        return await generateEmbeddingVector(queryText, true);
+    } catch (error) {
+        queryEmbeddingFailure = String(error?.message || error).replace(/^\[[A-Z_]+\]\s*/, '');
+        throw error;
+    }
+}
+
 async function executeHybridSearch(queryText, ownerId, ownerType, threshold = 0.3, k = 5, applyTagBoost = false, sourceName = null) {
     try {
         const wanted = sourceName ? String(sourceName).trim().toLowerCase() : '';
@@ -601,7 +618,7 @@ async function executeHybridSearch(queryText, ownerId, ownerType, threshold = 0.
         const named = wanted ? all.filter(candidate => String(candidate.source || '').toLowerCase().includes(wanted)) : [];
         const candidates = named.length ? named : all;
         if (candidates.length === 0) return [];
-        const queryVector = await generateEmbeddingVector(queryText, true);
+        const queryVector = await embedSearchQuery(queryText);
         const sparseNormMap = computeSparseNormMap(queryText, [ownerId], ownerType);
         const boostMap = applyTagBoost ? computeTagBoostMap(queryText, ownerId, ownerType, candidates.length) : null;
         return fuseAndRank(queryVector, candidates, sparseNormMap, threshold, k, boostMap);
@@ -616,7 +633,7 @@ async function executeMultiOwnerSearch(queryText, ownerIds, ownerType, threshold
     try {
         const candidates = loadOwnerCandidates(ownerIds, ownerType);
         if (candidates.length === 0) return [];
-        const queryVector = await generateEmbeddingVector(queryText, true);
+        const queryVector = await embedSearchQuery(queryText);
         const sparseNormMap = computeSparseNormMap(queryText, ownerIds, ownerType);
         const boostMap = applyTagBoost ? computeTagBoostMapForOwners(queryText, ownerIds, ownerType, candidates.length) : null;
         return fuseAndRank(queryVector, candidates, sparseNormMap, threshold, k, boostMap);
@@ -754,6 +771,7 @@ module.exports = {
     searchChatMemories,
     executeHybridSearch,
     executeMultiOwnerSearch,
+    takeQueryEmbeddingFailure,
     searchLoreDocuments,
     fuseAndRank,
     getWorldVocabulary,

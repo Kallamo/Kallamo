@@ -462,6 +462,8 @@ function AiMessage({ message, isEditing, isLastAi, isTyping, frame, view, action
 
       {debugObj?.truncated && <Notice>The reply stopped at the output limit. Raise Max tokens on the AI profile for longer replies.</Notice>}
       {debugObj?.context?.agenticDegraded && <Notice>Retrieval stopped early after an error. This reply used partial context.</Notice>}
+      {debugObj?.context?.indexStale && !debugObj?.context?.searchFailure && <Notice>Your documents and memories were indexed with another embedding model, so this reply may have missed passages. Re-index them in Settings &gt; Embeddings.</Notice>}
+      {debugObj?.context?.searchFailure && <Notice>The search through documents and memories failed, so this reply used none of their passages. Check Settings &gt; Embeddings. Details: {debugObj.context.searchFailure}</Notice>}
 
       {!isEditing && (
         <div className="flex w-full items-center gap-2">
