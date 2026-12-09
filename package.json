@@ -41,7 +41,8 @@
       "!node_modules/gpt-tokenizer/data/r50k_base.tiktoken"
     ],
     "asarUnpack": [
-      "node_modules/@kallamo/**/*"
+      "node_modules/@kallamo/**/*",
+      "node_modules/@img/**/*"
     ],
     "fileAssociations": [
       {
