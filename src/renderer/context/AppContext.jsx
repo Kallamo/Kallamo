@@ -74,6 +74,7 @@ export const AppProvider = ({ children }) => {
   // What's New modal: opens once per version bump (driven by the main process),
   // and can be reopened any time from Settings → About.
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [whatsNewState, setWhatsNewState] = useState({ version: null, latest: false, pill: false, focusLatest: false });
 
   const [showOverflowModal, setShowOverflowModal] = useState(false);
   const [overflowData, setOverflowData] = useState(null);
@@ -183,6 +184,7 @@ export const AppProvider = ({ children }) => {
       setUiFlagsLoaded(true);
 
       const whatsNew = await api.getWhatsNewState();
+      if (whatsNew) setWhatsNewState({ version: whatsNew.version || null, latest: Boolean(whatsNew.latest), pill: Boolean(whatsNew.pill) });
       if (whatsNew?.show) setWhatsNewOpen(true);
 
       await refreshEngineStatus();
@@ -454,7 +456,11 @@ export const AppProvider = ({ children }) => {
     api.setUiFlag(key);
   };
 
-  const openWhatsNew = () => setWhatsNewOpen(true);
+  // Opening it, from the pill or from Settings, is what retires the pill; the pill also lands on the patch's notes.
+  const openWhatsNew = (focusLatest = false) => {
+    setWhatsNewOpen(true);
+    setWhatsNewState(prev => ({ ...prev, pill: false, focusLatest: focusLatest === true }));
+  };
 
   const closeWhatsNew = () => {
     setWhatsNewOpen(false);
@@ -493,7 +499,7 @@ export const AppProvider = ({ children }) => {
       apiProfiles, setApiProfiles,
       settings, setSettings, handleSaveSettings,
       uiFlags, uiFlagsLoaded, dismissHint,
-      whatsNewOpen, openWhatsNew, closeWhatsNew,
+      whatsNewOpen, whatsNewState, openWhatsNew, closeWhatsNew,
       activeChatId, activeChat,
       ...chatSession,
       handleSaveProfile, handleDeleteProfile,

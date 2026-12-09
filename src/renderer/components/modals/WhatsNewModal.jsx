@@ -3,7 +3,7 @@ import { X, Sparkles, PenLine, Globe2, Brain, Plus, RefreshCw, Wrench, Drama, Hi
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
 import Logo, { Logotype } from '../../logo';
-import { GLOBAL_WHATS_NEW } from './whatsNew';
+import { GLOBAL_WHATS_NEW, RELEASES } from './whatsNew';
 import heroBg from '../../../assets/whats-new-banner.jpg';
 import umweltLockup from '../../../assets/umwelt-lockup.svg';
 
@@ -25,6 +25,73 @@ const ANCHOR_OFFSET = 'scroll-mt-[6.5rem]';
 
 const groupsOf = items => (Array.isArray(items) ? [[null, items]] : Object.entries(items));
 const countOf = items => groupsOf(items).reduce((total, [, list]) => total + list.length, 0);
+const KINDS = ['Added', 'Changed', 'Fixed'];
+const countsOf = sections => Object.fromEntries(KINDS.map(name => [name, sections[name] ? countOf(sections[name]) : 0]));
+const onlyKind = (counts, filter) => (filter === 'All' ? counts : { ...Object.fromEntries(KINDS.map(name => [name, 0])), [filter]: counts[filter] });
+const totalOf = counts => counts.Added + counts.Changed + counts.Fixed;
+
+const versionParts = version => String(version).split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+const compareVersions = (a, b) => {
+  const [x, y] = [versionParts(a), versionParts(b)];
+  for (let i = 0; i < 3; i += 1) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+};
+// Dates are calendar days: parsed as local, so no timezone moves a release to the day before.
+const formatDate = iso => {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+};
+
+function CountLine({ counts, className = '' }) {
+  return (
+    <span className={`inline-flex flex-wrap gap-x-3 gap-y-1 ${className}`}>
+      {KINDS.filter(name => counts[name] > 0).map(name => (
+        <span key={name} className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-text-muted">
+          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: SECTION_META[name].color }} />
+          {name}
+          <span className="tabular-nums text-text-secondary">{counts[name]}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function ReleaseSections({ version, sections, filter }) {
+  return Object.entries(sections).filter(([name]) => filter === 'All' || name === filter).map(([section, items], index) => {
+    const meta = SECTION_META[section] || { icon: Sparkles, color: 'var(--app-accent)' };
+    const SectionIcon = meta.icon;
+    const total = countOf(items);
+    return (
+      <div key={section} className={index === 0 ? 'mt-2' : 'mt-[1.375rem]'}>
+        <div className="mb-4 flex items-center gap-2 border-b border-border-subtle pb-2.5">
+          <SectionIcon className="h-[0.9375rem] w-[0.9375rem]" style={{ color: meta.color }} aria-hidden="true" />
+          <span className="text-[0.8125rem] font-bold text-text-primary">{section}</span>
+          <span className="text-xs tabular-nums text-text-subtle">{total}</span>
+        </div>
+        <div className="flex flex-col gap-[1.375rem]">
+          {groupsOf(items).map(([group, list]) => (
+            <div
+              key={group || section}
+              data-wn-group={group || ''}
+              data-wn-section={section}
+              data-wn-version={version}
+              data-wn-count={group ? list.length : total}
+              className={ANCHOR_OFFSET}
+            >
+              {group && (
+                <div className="mb-2.5 flex items-baseline gap-2">
+                  <h4 className="text-[0.84375rem] font-semibold text-text-primary">{group}</h4>
+                  <span className="text-xs tabular-nums text-text-subtle">{list.length}</span>
+                </div>
+              )}
+              <Bullets items={list} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  });
+}
 
 function Bullets({ items }) {
   return (
@@ -82,14 +149,29 @@ function Filter({ counts, value, onChange }) {
   );
 }
 
-export default function WhatsNewModal({ onClose }) {
+export default function WhatsNewModal({ onClose, version = null, latest = false, focusLatest = false }) {
   const content = GLOBAL_WHATS_NEW;
-  const sections = content.sections;
-  const counts = useMemo(() => Object.fromEntries(['Added', 'Changed', 'Fixed'].map(name => [name, sections[name] ? countOf(sections[name]) : 0])), [sections]);
+  // A release newer than the running app (notes written ahead of a build) stays out.
+  const releases = useMemo(() => RELEASES.filter(release => !version || compareVersions(release.version, version) <= 0), [version]);
+  const latestRelease = latest ? releases.find(release => release.version === version) || null : null;
+  const counts = useMemo(() => releases.reduce((sum, release) => {
+    const own = countsOf(release.sections);
+    return Object.fromEntries(KINDS.map(name => [name, sum[name] + own[name]]));
+  }, Object.fromEntries(KINDS.map(name => [name, 0]))), [releases]);
+  const minors = new Set(releases.map(release => versionParts(release.version).slice(0, 2).join('.')));
+  const historyLabel = minors.size > 1 ? `${versionParts(releases[0].version)[0]}.x` : content.version;
   const umweltHighlights = content.highlights.filter(highlight => highlight.engine === 'umwelt');
   const otherHighlights = content.highlights.filter(highlight => highlight.engine !== 'umwelt');
 
   const [filter, setFilter] = useState('All');
+  // One version open at a time: the patch someone just updated to, or the line's only release.
+  const [openVersion, setOpenVersion] = useState(() => latestRelease?.version || (releases.length === 1 ? releases[0].version : null));
+  const latestRef = useRef(null);
+
+  // Opened from the title bar pill, the window starts on the patch it named.
+  useEffect(() => {
+    if (focusLatest && latestRef.current) latestRef.current.scrollIntoView({ block: 'start' });
+  }, [focusLatest]);
   const [stuck, setStuck] = useState(false);
   const [current, setCurrent] = useState(null);
   const scrollRef = useRef(null);
@@ -115,10 +197,10 @@ export default function WhatsNewModal({ onClose }) {
       if (node.getBoundingClientRect().top <= line) found = node;
       else break;
     }
-    setCurrent(found ? { section: found.dataset.wnSection, group: found.dataset.wnGroup, count: found.dataset.wnCount } : null);
+    setCurrent(found ? { version: found.dataset.wnVersion, section: found.dataset.wnSection, group: found.dataset.wnGroup, count: found.dataset.wnCount } : null);
   }, []);
 
-  useEffect(() => { track(); }, [filter, track]);
+  useEffect(() => { track(); }, [filter, openVersion, track]);
 
   const chooseFilter = (next) => {
     setFilter(next);
@@ -126,7 +208,6 @@ export default function WhatsNewModal({ onClose }) {
     if (stuck) requestAnimationFrame(() => changesRef.current?.scrollIntoView({ block: 'start' }));
   };
 
-  const visibleSections = Object.entries(sections).filter(([name]) => filter === 'All' || name === filter);
   const CurrentIcon = current ? SECTION_META[current.section]?.icon : null;
 
   return (
@@ -149,6 +230,12 @@ export default function WhatsNewModal({ onClose }) {
           </div>
           {current && (
             <div style={{ height: `${GROUP_LINE_REM}rem` }} className="flex items-center gap-2 border-b border-border-subtle px-7">
+              {releases.length > 1 && (
+                <>
+                  <span className="text-[0.8125rem] font-semibold text-text-primary">{current.version}</span>
+                  <ChevronRight className="h-3 w-3 text-text-subtle" aria-hidden="true" />
+                </>
+              )}
               {CurrentIcon && <CurrentIcon className="h-3.5 w-3.5" style={{ color: SECTION_META[current.section].color }} aria-hidden="true" />}
               {current.group ? (
                 <>
@@ -216,43 +303,42 @@ export default function WhatsNewModal({ onClose }) {
             )}
 
             <div ref={changesRef} className={`mt-[1.875rem] flex flex-wrap items-center gap-3.5 ${ANCHOR_OFFSET}`}>
-              <h3 className="flex-1 whitespace-nowrap text-[1.0625rem] font-bold text-text-primary">Everything in {content.version}</h3>
+              <h3 className="flex-1 whitespace-nowrap text-[1.0625rem] font-bold text-text-primary">Everything in {historyLabel}</h3>
               <Filter counts={counts} value={filter} onChange={chooseFilter} />
             </div>
 
-            {visibleSections.map(([section, items]) => {
-              const meta = SECTION_META[section] || { icon: Sparkles, color: 'var(--app-accent)' };
-              const SectionIcon = meta.icon;
-              const total = countOf(items);
-              return (
-                <div key={section} className="mt-[1.375rem]">
-                  <div className="mb-4 flex items-center gap-2 border-b border-border-subtle pb-2.5">
-                    <SectionIcon className="h-[0.9375rem] w-[0.9375rem]" style={{ color: meta.color }} aria-hidden="true" />
-                    <span className="text-[0.8125rem] font-bold text-text-primary">{section}</span>
-                    <span className="text-xs tabular-nums text-text-subtle">{total}</span>
-                  </div>
-                  <div className="flex flex-col gap-[1.375rem]">
-                    {groupsOf(items).map(([group, list]) => (
-                      <div
-                        key={group || section}
-                        data-wn-group={group || ''}
-                        data-wn-section={section}
-                        data-wn-count={group ? list.length : total}
-                        className={ANCHOR_OFFSET}
-                      >
-                        {group && (
-                          <div className="mb-2.5 flex items-baseline gap-2">
-                            <h4 className="text-[0.84375rem] font-semibold text-text-primary">{group}</h4>
-                            <span className="text-xs tabular-nums text-text-subtle">{list.length}</span>
-                          </div>
-                        )}
-                        <Bullets items={list} />
+            <div className="mt-1.5 border-b border-border-subtle">
+              {releases.map(release => {
+                const shown = onlyKind(countsOf(release.sections), filter);
+                const empty = totalOf(shown) === 0;
+                const isLatest = release === latestRelease;
+                const open = !empty && openVersion === release.version;
+                const onClick = () => setOpenVersion(prev => (prev === release.version ? null : release.version));
+                return (
+                  <div key={release.version} ref={isLatest ? latestRef : undefined} className={ANCHOR_OFFSET}>
+                    <button
+                      type="button"
+                      onClick={onClick}
+                      disabled={empty}
+                      aria-expanded={open}
+                      className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1 border-t border-border-subtle px-1 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40 ${empty ? 'cursor-default opacity-45' : 'cursor-pointer hover:bg-tint/[0.025]'}`}
+                    >
+                      <ChevronRight className={`h-[0.9375rem] w-[0.9375rem] shrink-0 text-text-muted transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
+                      <span className="min-w-[2.75rem] text-sm font-bold text-text-primary">{release.version}</span>
+                      <span className="text-[0.78125rem] text-text-subtle">{formatDate(release.date)}</span>
+                      {isLatest && <span className="inline-flex h-5 items-center rounded-md px-2 text-[0.65625rem] font-bold uppercase tracking-[0.1em] text-accent" style={{ background: 'color-mix(in srgb, var(--app-accent) 12%, transparent)' }}>Latest</span>}
+                      <span className="flex-1" />
+                      <CountLine counts={shown} className="max-sm:basis-full max-sm:pl-[1.6875rem]" />
+                    </button>
+                    {open && (
+                      <div className="pb-5 pl-[1.6875rem] pr-1">
+                        <ReleaseSections version={release.version} sections={release.sections} filter={filter} />
                       </div>
-                    ))}
+                    )}
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

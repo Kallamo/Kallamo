@@ -5874,8 +5874,9 @@ ipcMain.handle('set-ui-flag', async (event, key) => {
 });
 
 // --- WHAT'S NEW ---
-// There is one What's New per major line; updates within the line show nothing.
+// One What's New per major line. A new minor opens it by itself; a patch waits behind the title bar pill.
 const whatsNewLine = version => String(parseInt(version, 10));
+const whatsNewMinor = version => String(version).split(/[.-]/).slice(0, 2).join('.');
 
 ipcMain.handle('get-whats-new-state', async () => {
   const { app } = require('electron');
@@ -5884,14 +5885,19 @@ ipcMain.handle('get-whats-new-state', async () => {
     const lastSeenRow = db.prepare("SELECT value FROM settings WHERE key = 'lastSeenVersion'").get();
     const globalSeenRow = db.prepare("SELECT value FROM settings WHERE key = 'globalWhatsNewSeenLine'").get();
     const lastSeen = lastSeenRow ? lastSeenRow.value : null;
+    const fresh = Boolean(db.isFreshInstall);
 
-    // The first release of a line (x.0.0, betas included) greets everyone not yet on that exact version,
-    // so beta players see it again on the stable release; new installs see it once on later releases.
+    // x.0.0 greets everyone not yet on it, beta players included; skipping straight to a later patch
+    // from an older minor still shows the overview, and new installs see it once.
     const firstOfLine = /^\d+\.0\.0(?:-|$)/.test(current);
+    const fromOlderMinor = Boolean(lastSeen) && whatsNewMinor(lastSeen) !== whatsNewMinor(current);
     const show = firstOfLine
       ? lastSeen !== current
-      : Boolean(db.isFreshInstall) && globalSeenRow?.value !== whatsNewLine(current);
-    return { show, type: 'global', version: current };
+      : fromOlderMinor || (fresh && globalSeenRow?.value !== whatsNewLine(current));
+    // Only someone who already read this minor's overview gets the patch's own notes first.
+    const latest = !/^\d+\.\d+\.0(?:-|$)/.test(current) && Boolean(lastSeen) && !fromOlderMinor;
+    const pill = !show && latest && lastSeen !== current;
+    return { show, pill, latest, type: 'global', version: current };
   } catch (e) {
     console.error("Error reading What's New state from SQLite:", e);
     return { show: false, version: null };

@@ -108,5 +108,33 @@ export const GLOBAL_WHATS_NEW = {
       text: 'Every screen is redesigned: the chat, Memory, the Writing Desk, Worldbuild, Configuration, Settings and the Library, with one look and one set of icons throughout.',
     },
   ],
-  sections: RELEASE_2_0_0.sections,
 };
+
+// Every release of the line, newest first. A patch's notes lead the window for someone who updated
+// to it; the rest fold by version under the overview.
+export const RELEASES = [
+  {
+    version: '2.0.1',
+    date: '2026-12-09',
+    sections: {
+      Added: [
+        'Settings › Embeddings can fetch the models a connection lists, embedding models first. A name it does not list can still be typed.',
+        'What\'s New lists every release of the line, and after a patch update a pill in the title bar opens its notes.',
+      ],
+      Changed: [
+        'The Windows shortcuts show just "Kallamo" instead of the tagline.',
+      ],
+      Fixed: [
+        'On Linux, Searchable memories and .txt files index again with the built-in embedding model.',
+        'On Linux, portraits, scene backgrounds, covers, attachments and the other images you add show again.',
+        'An item a character picks up reaches their inventory, equipped when the story says they put it on.',
+        'The Narrative State review says "nothing" when a scene has no objects.',
+        'A Summarize that fails says what went wrong.',
+        'Deleting the connection your Embeddings use moves them back to the model on this computer, which indexes everything again. The delete dialog says so first.',
+        'A reply whose search through documents and memories failed says so under the message.',
+        'Changing the embedding engine, connection or model no longer hides what was indexed before. The model on this computer re-indexes on its own; for a connection, Settings › Embeddings asks first, since each passage is a request the provider may charge for.',
+      ],
+    },
+  },
+  { version: '2.0.0', date: '2026-12-04', sections: RELEASE_2_0_0.sections },
+];

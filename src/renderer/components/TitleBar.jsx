@@ -1,14 +1,15 @@
 import React from 'react';
-import { ArrowUpCircle, ExternalLink, LibraryBig, Settings } from 'lucide-react';
+import { ArrowUpCircle, ExternalLink, LibraryBig, Settings, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Logotype } from '../logo';
 
 const BAR_BUTTON = 'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-tint/10 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 cursor-pointer';
 
 export default function TitleBar({ onOpenSettings, onPreloadSettings, showLibrary, libraryActive, onOpenLibrary }) {
-  const { electronAPI, setCurrentView, updateStatus, updateVersion, updateOutdatedUrl, updatePlatform } = useApp();
+  const { electronAPI, setCurrentView, updateStatus, updateVersion, updateOutdatedUrl, updatePlatform, whatsNewState, openWhatsNew } = useApp();
   // Only systems that cannot update on their own get this; it stays until Kallamo runs the new version.
   const manualUpdate = updateStatus === 'outdated' && updateOutdatedUrl && updateVersion;
+  const whatsNewPill = whatsNewState?.pill && whatsNewState.version;
 
   return (
     <header className="absolute top-0 inset-x-0 flex justify-between items-center h-10 w-full px-2 select-none z-[60]">
@@ -26,6 +27,24 @@ export default function TitleBar({ onOpenSettings, onPreloadSettings, showLibrar
       </div>
 
       <div className="z-10 flex space-x-1 items-center titlebar-nodrag pr-2">
+        {whatsNewPill && (
+          // News, not a task: quiet glass beside the accent update tag, which keeps its text when both show.
+          <button
+            type="button"
+            onClick={() => openWhatsNew(true)}
+            aria-label={`What's new in ${whatsNewState.version}`}
+            data-tooltip={`See what changed in ${whatsNewState.version}`}
+            className={`!mr-1.5 inline-flex h-[1.625rem] items-center gap-[0.4375rem] whitespace-nowrap rounded-full text-xs font-medium text-gray-300 ring-1 ring-inset ring-tint/10 backdrop-blur-md transition-colors hover:text-text-primary hover:ring-tint/[0.18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 cursor-pointer bg-[color-mix(in_srgb,var(--theme-shade)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--theme-shade)_60%,transparent)] ${manualUpdate ? 'px-1.5' : 'pl-2 pr-2.5 max-[640px]:px-1.5'}`}
+          >
+            <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
+            {!manualUpdate && (
+              <>
+                <span className="max-[900px]:hidden">What&apos;s new in {whatsNewState.version}</span>
+                <span className="hidden max-[900px]:inline max-[640px]:hidden">{whatsNewState.version}</span>
+              </>
+            )}
+          </button>
+        )}
         {manualUpdate && (
           <a
             href={updateOutdatedUrl}
