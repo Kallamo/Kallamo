@@ -257,6 +257,19 @@ describe('Kallamo roleplay system', () => {
     ]);
   });
 
+  test('picks a unique item up from where it lies and equips it', () => {
+    roleplay.saveSettings('workspace-one', { defaultUpdatePolicy: 'automatic' });
+    db.prepare("INSERT INTO entity_links (id, workspaceId, fromId, relType, toId, metadata_json, createdAt) VALUES ('sword-floor', 'workspace-one', 'unique-sword', 'located_in', 'gate', '{\"quantity\":1}', 1)").run();
+
+    roleplay.proposeInventoryChange({
+      id: 'pick-sword', workspaceId: 'workspace-one', source: 'ai',
+      patch: { itemId: 'unique-sword', fromLocationId: 'gate', toHolderId: 'elias', equipped: true }
+    });
+
+    expect(db.prepare("SELECT relType, toId FROM entity_links WHERE fromId = 'unique-sword'").all()).toEqual([{ relType: 'owned_by', toId: 'elias' }]);
+    expect(roleplay.listInventory('workspace-one', 'elias').find(item => item.itemId === 'unique-sword')).toMatchObject({ equipped: true });
+  });
+
   test('tracks equipment and permits dropping item quantities at a Location', () => {
     roleplay.saveSettings('workspace-one', { defaultUpdatePolicy: 'automatic' });
     db.prepare("INSERT INTO entity_links (id, workspaceId, fromId, relType, toId, metadata_json, createdAt) VALUES ('potions-elias', 'workspace-one', 'potion', 'carried_by', 'elias', '{\"quantity\":3}', 1)").run();

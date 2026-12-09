@@ -324,12 +324,12 @@ function classificationChoice(item) {
 }
 
 function describeCast(patch, names) {
-  const list = ids => ids.map(id => names.get(id) || 'someone').join(', ') || 'no one';
+  const list = (ids, unnamed = 'someone', none = 'no one') => ids.map(id => names.get(id) || unnamed).join(', ') || none;
   const nearby = [...new Set([...(patch.possibleObserverIds || []), ...(patch.nearbyIds || [])])];
   return [
     patch.participantIds ? `Taking part: ${list(patch.participantIds)}.` : '',
     patch.possibleObserverIds || patch.nearbyIds ? `Nearby: ${list(nearby)}.` : '',
-    patch.objectIds ? `Objects here: ${list(patch.objectIds)}.` : ''
+    patch.objectIds ? `Objects here: ${list(patch.objectIds, 'something', 'nothing')}.` : ''
   ].filter(Boolean).join(' ');
 }
 

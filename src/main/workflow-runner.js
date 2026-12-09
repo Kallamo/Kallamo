@@ -22,7 +22,7 @@ const { refreshLocalContextWindows } = require('./features/llm/local-context-win
 const { createEntityLabels } = require('./features/ai-engine/entity-labels');
 const { deferredNarrativeState, findPendingNarrativeTurn, replacedReplyIds } = require('./features/chat/narrative-turns');
 const { purgeDeadTurns } = require('./features/narrative/turn-ownership');
-const { isUnchangedEquipment } = require('./features/narrative/inventory-equipment');
+const { isUnchangedEquipment, repairUniquePickup, keepRejectedObjects } = require('./features/narrative/inventory-equipment');
 const { parseEntityUpdateObject } = require('./features/worldbuild/entity-update-json');
 const {
     addCacheUsage,
@@ -3538,6 +3538,36 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
         proposals: Array.isArray(resolved.conditionChanges) ? resolved.conditionChanges : [],
         allowedIds: new Set([...affectedIds, roleplaySettings.playerEntityId].filter(id => id && actorIds.has(id)))
     }));
+    // Inventory runs first so the scene patch can keep an item whose pickup was refused.
+    const inventoryChanges = [];
+    const rejectedInventoryItemIds = new Set();
+    for (const [index, patch] of (Array.isArray(resolved.inventoryChanges) ? resolved.inventoryChanges : []).entries()) {
+        try {
+            const normalizedPatch = normalizeNarrativeInventoryPatch(
+                patch,
+                currentInventoryState,
+                currentLocationInventoryState,
+                {
+                    userMessage,
+                    narrativeResponse,
+                    playerEntityId: roleplaySettings.playerEntityId
+                }
+            );
+            if (isUnchangedEquipment(normalizedPatch, currentInventoryState)) continue;
+            const change = roleplay.proposeInventoryChange({
+                id: `${provenanceId}:inventory:${index}`,
+                workspaceId,
+                patch: normalizedPatch,
+                source: 'ai',
+                provenanceId
+            });
+            inventoryChanges.push({ kind: 'inventory', changeId: change.id, ...change });
+        } catch (error) {
+            invalidInventoryChanges.push({ index, reason: error.message });
+            if (typeof patch?.itemId === 'string') rejectedInventoryItemIds.add(patch.itemId);
+            console.warn('[Roleplay State] Ignored invalid inventory change:', error.message);
+        }
+    }
     if (Object.keys(scenePatch).length) {
         try {
             // A patch is one moment: cast and destination apply together or not at all, with the reason reported.
@@ -3564,7 +3594,7 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
             const change = roleplay.proposeSceneChange({
                 id: `${provenanceId}:scene`,
                 workspaceId,
-                patch: scenePatch,
+                patch: keepRejectedObjects(scenePatch, scene, rejectedInventoryItemIds),
                 source: 'ai',
                 provenanceId,
                 onDropped: ids => droppedSceneIds.push(...ids)
@@ -3579,32 +3609,7 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
             console.warn('[Roleplay State] Ignored invalid scene change:', error.message);
         }
     }
-    for (const [index, patch] of (Array.isArray(resolved.inventoryChanges) ? resolved.inventoryChanges : []).entries()) {
-        try {
-            const normalizedPatch = normalizeNarrativeInventoryPatch(
-                patch,
-                currentInventoryState,
-                currentLocationInventoryState,
-                {
-                    userMessage,
-                    narrativeResponse,
-                    playerEntityId: roleplaySettings.playerEntityId
-                }
-            );
-            if (isUnchangedEquipment(normalizedPatch, currentInventoryState)) continue;
-            const change = roleplay.proposeInventoryChange({
-                id: `${provenanceId}:inventory:${index}`,
-                workspaceId,
-                patch: normalizedPatch,
-                source: 'ai',
-                provenanceId
-            });
-            changes.push({ kind: 'inventory', changeId: change.id, ...change });
-        } catch (error) {
-            invalidInventoryChanges.push({ index, reason: error.message });
-            console.warn('[Roleplay State] Ignored invalid inventory change:', error.message);
-        }
-    }
+    changes.push(...inventoryChanges);
     })();
     // A sheet this turn created is filled from the scene now, so the next turn already reads it.
     const firstFill = await fillNewEntitySheets({
@@ -5262,7 +5267,7 @@ const NARRATIVE_CONDITION_SCOPED_PROMPT = `CONDITION DOMAIN: conditionCatalog li
 A condition tied to a resource (startsBelow) starts and ends by itself with that resource: never report it. When conditionCatalog.createAllowed is true and the turn clearly gives someone a lasting condition the catalog lacks, start it with its own name and add "description":"what it does to them"; prefer an existing condition whenever one fits. Moods, passing pain and anything that ends within the same scene are not conditions.`;
 
 const NARRATIVE_INVENTORY_SCOPED_PROMPT = `INVENTORY DOMAIN: Track explicit pickup, drop, deliberate placement, gift, transfer, theft, loss, consumption, destruction, equip, unequip, drawing, sheathing, and quantity changes. currentInventoryState and currentLocationInventoryState are the pre-turn truth.
-For a unique item move return {"itemId":"id","fromHolderId":"id-or-null","toHolderId":"id-or-null","locationId":"id-or-null","equipped":boolean-when-explicit}. It has exactly one holder or location. Dropping or deliberately leaving it uses locationId. Loss, consumption, or destruction with no destination uses null targets.
+For a unique item move return {"itemId":"id","fromHolderId":"id-or-null","fromLocationId":"id-or-null","toHolderId":"id-or-null","locationId":"id-or-null","equipped":boolean-when-explicit}. It has exactly one holder or location. fromLocationId means pickup from where it lies, with toHolderId as the new holder and locationId null. Dropping or deliberately leaving it uses locationId. Loss, consumption, or destruction with no destination uses null targets.
 For an item type transfer return {"itemId":"id","fromHolderId":"id-or-null","fromLocationId":"id-or-null","toHolderId":"id-or-null","locationId":"id-or-null","quantity":positive-integer,"equipped":boolean-when-explicit}. fromLocationId means pickup; locationId means dropped or stored. Consumption or loss removes quantity without adding a destination.
 For equipment only return {"itemId":"id","holderId":"id","equipped":boolean}. Apply these same rules to every Character and individual Creature in currentInventoryState, including currentScene.playerEntityId. Inventory is possession without active use. Equipped is reserved for active use, such as wielding, holding in use, or wearing. A belt, sheath, scabbard, holster, bag, pocket, or ordinary inventory is not equipped. Determine the final state after the entire turn. Drawing, wielding, wearing, or putting on a carried item normally equips it. Sheathing, stowing, taking off, putting away, or placing it on a belt normally unequips it without changing holder. If an item is used first and then put away later in the same message, return equipped:false. A transfer from an equipped holder includes equipped:false; equipping by the recipient uses equipped:true.
 Do not mutate inventory from seeing, discussing, pricing, offering, requesting, touching, or temporary use unless possession, placement, quantity, or equipped state explicitly changes. Never invent an item ID.`;
@@ -5664,7 +5669,7 @@ function normalizeNarrativeInventoryPatch(value, currentInventoryState, currentL
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
         throw new Error('Inventory changes must be objects.');
     }
-    const patch = { ...value };
+    const patch = repairUniquePickup({ ...value }, currentLocationInventoryState);
     if (patch.equipped !== undefined) {
         if (typeof patch.equipped === 'string') {
             const normalized = patch.equipped.trim().toLowerCase();
