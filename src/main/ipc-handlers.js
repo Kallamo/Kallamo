@@ -5465,7 +5465,7 @@ ipcMain.handle('execute-summarization', async (event, { chatId, thread, selected
     return { success: true, ...result };
   } catch (e) {
     console.error("Error executing summarization:", e);
-    throw e;
+    return { success: false, message: e.message || 'Failed to execute summarization.' };
   }
 });
 

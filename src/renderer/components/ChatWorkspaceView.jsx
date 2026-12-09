@@ -1040,7 +1040,7 @@ export default function ChatWorkspaceView() {
       }
     } catch (err) {
       console.error("Execute summarization error:", err);
-      showToast("An error occurred during summarization.", 'error');
+      showToast(err.message || "An error occurred during summarization.", 'error');
     } finally {
       setIsVectorizing(false);
       setSummarizeProgress(null);
