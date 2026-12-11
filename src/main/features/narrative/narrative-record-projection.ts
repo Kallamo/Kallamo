@@ -143,7 +143,7 @@ export function loadStoryFacts(db: Database.Database, workspaceId: string): Proj
 /** The current bond from one entity to another along a dimension, if the story has one. */
 export function loadStoryRelationship(db: Database.Database, workspaceId: string, sourceId: string, targetId: string, dimension = 'overall'): ProjectedStoryRecord | null {
   const world = NarrativeWorld.of(db, workspaceId);
-  if (!world.exists()) return null;
+  if (!world.exists() || !world.ensureEntities([sourceId]).has(sourceId)) return null;
   const record = new StoryReader(world).dispositions(sourceId, { target: targetId })
     .find(item => item.kind === 'disposition' && item.dimension.toLowerCase() === dimension.toLowerCase());
   return record ? projectStoryRecord(record) : null;
