@@ -5,6 +5,7 @@ const require = createRequire(import.meta.url);
 const {
   buildRequest,
   claudeRejectsSampling,
+  fitOutputToWindow,
   learnFromReportedTokens,
   parseResponse,
   parseStreamChunk,
@@ -304,6 +305,32 @@ describe('reasoning models, provider limits and replies', () => {
     expect(providerOutputLimit('OpenRouter', 'openai/gpt-oss-20b', 2048)).toBe(2048 + 8192);
     expect(providerOutputLimit('Local', 'qwen3-30b-a3b-instruct-2507', 2048)).toBe(2048);
     expect(providerOutputLimit('Local', 'ministral-3-8b-instruct-2512', 2048)).toBe(2048);
+  });
+
+  test('shrinks the reasoning headroom to what the prompt leaves of a known window', () => {
+    expect(fitOutputToWindow(2048 + 8192, 2048, { contextWindow: null, inputTokens: 5000 })).toBe(2048 + 8192);
+    expect(fitOutputToWindow(2048 + 8192, 2048, { contextWindow: 131072, inputTokens: 5000 })).toBe(2048 + 8192);
+    const fitted = fitOutputToWindow(2048 + 8192, 2048, { contextWindow: 12000, inputTokens: 5000 });
+    expect(fitted).toBeGreaterThan(2048);
+    expect(fitted).toBeLessThan(12000 - 5000);
+    // What the caller asked for is never cut: the payload budget refuses a prompt that leaves less.
+    expect(fitOutputToWindow(2048 + 8192, 2048, { contextWindow: 8000, inputTokens: 7000 })).toBe(2048);
+    expect(fitOutputToWindow(2048, 2048, { contextWindow: 4000, inputTokens: 3500 })).toBe(2048);
+  });
+
+  test('sends a local reasoning model no more output than its window has room for', async () => {
+    const database = createDatabase({ provider: 'Local', baseUrl: 'http://127.0.0.1:5001/v1', apiKey: '', contextWindow: 12000 });
+    const request = await buildRequest({
+      apiProfileId: 'api-profile',
+      model: 'qwen3:8b',
+      systemPrompt: 'lore '.repeat(4000),
+      newPrompt: 'Continue.',
+      maxTokens: 2048
+    }, { database });
+    const sent = JSON.parse(request.requestBodyPayload).max_tokens;
+    expect(sent).toBeGreaterThanOrEqual(2048);
+    expect(sent).toBeLessThan(2048 + 8192);
+    expect(request.reasoningRetry).toBe(false);
   });
 
   test('applies the connection context window when it is the smaller limit', async () => {

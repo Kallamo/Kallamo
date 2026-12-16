@@ -94,6 +94,15 @@ function providerOutputLimit(provider, model, maxTokens, { reasoning = 'auto', l
     return requested;
 }
 
+// The reasoning headroom is outside the payload budget, so on a known window it shrinks to what the
+// prompt leaves. A local server asked for more than its window answers with nothing.
+function fitOutputToWindow(outputTokens, requested, { contextWindow, inputTokens, tokenRatio = 1 }) {
+    if (!contextWindow || outputTokens <= requested) return outputTokens;
+    const input = Math.ceil(Number(inputTokens || 0) * Math.max(1, Number(tokenRatio) || 1));
+    const room = Math.floor(contextWindow - input - safetyMarginFor(contextWindow));
+    return Math.max(requested, Math.min(outputTokens, room));
+}
+
 // The effective limit is the smaller of the connection window and the workspace limit. A local
 // connection with none set uses the size its server reports.
 function connectionContextWindow(apiProfile, model = null) {
@@ -586,7 +595,7 @@ async function buildRequest({ apiProfileId, model, systemPrompt = '', chatHistor
         role: msg.role === 'ai' ? 'assistant' : msg.role,
         content: msg.content
     }));
-    const outputTokens = providerOutputLimit(provider, model, maxTokens, {
+    const headroomOutputTokens = providerOutputLimit(provider, model, maxTokens, {
         reasoning: customConfig.reasoning,
         learned: isLearnedReasoningModel(apiProfileId, model)
     });
@@ -628,6 +637,11 @@ async function buildRequest({ apiProfileId, model, systemPrompt = '', chatHistor
         limitSource: limit.source,
         breakdown: payloadBreakdown
     }) || estimatePayloadTokens(measured);
+    const outputTokens = fitOutputToWindow(headroomOutputTokens, requestedOutputTokens(maxTokens), {
+        contextWindow: connectionContextWindow(apiProfile, model),
+        inputTokens: estimate.inputTokens,
+        tokenRatio: limit.ratio
+    });
     // The text as the model reads it: variables filled in, spoiler markers gone, context in its final place.
     onRequest?.({
         systemPrompt,
@@ -1031,7 +1045,7 @@ async function buildRequest({ apiProfileId, model, systemPrompt = '', chatHistor
 
     // Whether a reply spent on reasoning may be retried with the headroom it did not get.
     const reasoningRetry = ['openrouter', 'local'].includes(provider) && (customConfig.reasoning || 'auto') === 'auto'
-        && outputTokens === requestedOutputTokens(maxTokens);
+        && headroomOutputTokens === requestedOutputTokens(maxTokens);
     return { endpoint, requestHeaders, requestBodyPayload, provider, tokenSample, payloadLimit: limit, cachePlan, reasoningRetry };
 }
 
@@ -1284,6 +1298,7 @@ module.exports = {
     parseResponse,
     parseStreamChunk,
     providerOutputLimit,
+    fitOutputToWindow,
     requestedOutputTokens,
     getReservedOutputTokens,
     payloadLimitFor,
