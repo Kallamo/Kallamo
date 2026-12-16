@@ -59,7 +59,7 @@ const { precedingPassageText, entitySkillContext } = require('./features/worldbu
 const { buildNarrativeOptionPalette } = require('./features/worldbuild/narrative-options');
 const { createEntityUpdateState } = require('./features/worldbuild/entity-update-state');
 const { createStoryCoverage } = require('./features/worldbuild/entity-update-coverage');
-const { shouldStopEntityUpdates } = require('./features/worldbuild/entity-update-resilience');
+const { entityUpdateStopReason } = require('./features/worldbuild/entity-update-resilience');
 const { closeScenarioOpening, openingScenario } = require('./features/narrative/scenario-opening');
 const { NARRATIVE_TRIAGE_SCHEMA, NARRATIVE_MECHANICS_SCHEMA, NARRATIVE_STORY_SCHEMA } = require('../../dist-main/main/features/narrative/narrative-state-schema');
 const {
@@ -7491,11 +7491,16 @@ async function enrichEntities(workspaceId, progressCallback = null, { entityIds 
     // One direction of one bond is proposed once per run, whichever sheet's passage found it first.
     const runRelationshipPairs = new Set();
     let stoppedEarly = false;
+    let stopReason = null;
+    let lastError = null;
     let cancelled = false;
     for (let i = 0; i < targets.length; i++) {
-        if (shouldStopEntityUpdates(consecutiveStructuredFailures)) {
+        stopReason = entityUpdateStopReason({ consecutiveStructuredFailures, lastError });
+        if (stopReason) {
             stoppedEarly = true;
-            console.error('[Enrich] Stopped after three consecutive structured response failures. Unprocessed evidence remains pending.');
+            console.error(stopReason === 'connection'
+                ? '[Enrich] Stopped: the connection to the model failed. Unprocessed evidence remains pending.'
+                : '[Enrich] Stopped after three consecutive structured response failures. Unprocessed evidence remains pending.');
             break;
         }
         // Stop is honoured between entities, so no sheet is left half updated.
@@ -8405,11 +8410,17 @@ async function enrichEntities(workspaceId, progressCallback = null, { entityIds 
             console.error(`[Enrich] ${ent.canonicalName} failed (continues):`, e.message);
             const systemicStructuredFailure = /compiled grammar|structured output|response.?format|json.?mode|unsupported entity update shape|invalid json|empty response|truncated/i.test(String(e.message || ''));
             consecutiveStructuredFailures = systemicStructuredFailure ? consecutiveStructuredFailures + 1 : 0;
+            lastError = e;
             failed++;
             rememberFailure(ent, e);
             updateState.transition(workspaceId, ent.id, includedEvidence, 'deferred', runId, 'entity-update-failed');
             updateState.updateJob(runId, ent.id, { status: 'failed', error: cleanErrorMessage(e) });
         }
+    }
+    // A connection lost on the last sheet still keeps the field pass from calling the model.
+    if (!stoppedEarly && !cancelled) {
+        stopReason = entityUpdateStopReason({ consecutiveStructuredFailures, lastError });
+        stoppedEarly = Boolean(stopReason);
     }
     if (progressCallback) progressCallback({ phase: 'enriching', done: processedEntities, total: targets.length });
     let fieldGaps = { examined: 0, found: 0, absent: 0, sheets: 0, remaining: 0 };
@@ -8431,7 +8442,7 @@ async function enrichEntities(workspaceId, progressCallback = null, { entityIds 
         failed, failures, evidenceUsed, taggedEvidenceRemaining, textMatchesDeferred,
         canonicalSuggestionCount, narrativeSuggestionCount, skillSuggestionCount, emptyFieldsExamined,
         emptyFieldSuggestions, emptyFieldsWithoutSupport, emptyFieldsAwaitingEvidence,
-        stoppedEarly, cancelled, remaining: targets.length - processedEntities, tokenUsage, fieldGaps
+        stoppedEarly, stopReason, cancelled, remaining: targets.length - processedEntities, tokenUsage, fieldGaps
     };
 }
 

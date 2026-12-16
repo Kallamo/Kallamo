@@ -1482,7 +1482,11 @@ export default function WorldbuildView({ chat, electronAPI, focusEntityId, onFoc
       if (res.tokenUsage?.inputTokens) bits.push(`~${res.tokenUsage.inputTokens.toLocaleString()} input tokens`);
       if (res.tokenUsage?.outputTokens) bits.push(`~${res.tokenUsage.outputTokens.toLocaleString()} output tokens`);
       if (res.failed) bits.push(`${res.failed} failed`);
-      if (res.stoppedEarly && res.remaining) bits.push(`${res.remaining} left pending after repeated structured-output failures`);
+      if (res.stoppedEarly && res.remaining) {
+        bits.push(res.stopReason === 'connection'
+          ? `${res.remaining} left pending because the connection to the model failed`
+          : `${res.remaining} left pending after repeated structured-output failures`);
+      }
       if (res.cancelled && res.remaining) bits.push(`${res.remaining} not read yet`);
       const summary = bits.join(', ');
       if (res.failed) {
