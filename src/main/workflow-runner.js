@@ -3122,6 +3122,7 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
     const triagePrimaryOutputTokens = estimateTokens(triageResponse);
     let triage = safeParseObject(entityLabels.decode(triageResponse));
     if (!triage) {
+        if (isEmptyModelResponse(triageResponse)) throw new Error(EMPTY_NARRATIVE_RESPONSE);
         triageRepairCount += 1;
         repairInputTokens += estimateTokens(repairSystemPrompt)
             + estimateTokens(`INVALID RESPONSE:\n${String(triageResponse || '').slice(0, 16000)}`);
@@ -3412,6 +3413,10 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
     }, NARRATIVE_MECHANICS_SCHEMA, 'Narrative State scene', narrativeTelemetry) : JSON.stringify(EMPTY_MECHANICS);
     const deepPrimaryOutputTokens = mechanicalDomains.length ? estimateTokens(response) : 0;
     let parsed = safeParseObject(entityLabels.decode(response));
+    if (!parsed && isEmptyModelResponse(response)) {
+        narrativeState.finishJob(workspaceId, provenanceId, 'failed', { deepAnalysis: true, error: EMPTY_NARRATIVE_RESPONSE });
+        throw new Error(EMPTY_NARRATIVE_RESPONSE);
+    }
     if (!parsed) {
         deepRepairCount += 1;
         repairInputTokens += estimateTokens(repairSystemPrompt)
@@ -4053,6 +4058,10 @@ async function recordNarrativeStory({ workspaceId, originId, modelCalls = null }
     }
     const primaryOutputTokens = estimateTokens(response);
     let parsed = safeParseObject(entityLabels.decode(response));
+    if (!parsed && isEmptyModelResponse(response)) {
+        narrativeState.finishStory(workspaceId, originId, 'failed', { error: EMPTY_NARRATIVE_RESPONSE });
+        throw new Error(EMPTY_NARRATIVE_RESPONSE);
+    }
     if (!parsed) {
         repairCount += 1;
         repairInputTokens += estimateTokens(repairSystemPrompt)
@@ -5578,6 +5587,13 @@ async function requestNarrativeJson(requestParams, schema, label, telemetry) {
         }
         return sendApiRequest({ ...params, jsonMode: false, jsonSchema: null });
     }
+}
+
+// Repairing an empty reply yields a valid empty result, which would save the turn as unchanged.
+const EMPTY_NARRATIVE_RESPONSE = 'The model returned an empty response. On a local server this usually means the request did not fit its context window.';
+
+function isEmptyModelResponse(response) {
+    return !stripReasoning(response).trim();
 }
 
 function repairNarrativeJson({ executor, invalidResponse, schema, label, telemetry, languageInstruction = '', maxPayloadTokens = null, sessionKey = null }) {
