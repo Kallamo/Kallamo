@@ -11,6 +11,11 @@ describe('reasoning stored in messages', () => {
     expect(stripReasoning('<think>never closed')).toBe('');
   });
 
+  test('removes reasoning whose opening tag the chat template wrote', () => {
+    expect(stripReasoning('plan the scene</think>\n\nAnswer')).toBe('Answer');
+    expect(stripReasoning('plan</thinking>Answer<think>late</think>')).toBe('Answer');
+  });
+
   test('leaves a message without reasoning untouched', () => {
     const text = '  spaced text \n';
     expect(stripReasoning(text)).toBe(text);

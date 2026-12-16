@@ -10,6 +10,15 @@ export function parseMessageContent(content) {
     };
   }
 
+  // A chat template that opens the block itself leaves the model writing only the closing tag.
+  const openedByTemplate = /^((?:(?!<(?:think(?:ing)?|reasoning)>)[\s\S])*?)<\/(?:think(?:ing)?|reasoning)>/i.exec(content);
+  if (openedByTemplate) {
+    return {
+      thinking: openedByTemplate[1].trim(),
+      response: content.slice(openedByTemplate[0].length).trim()
+    };
+  }
+
   const partialMatch = content.match(/<(?:think(?:ing)?|reasoning)>/i);
   if (partialMatch) {
     const [before = '', thinking = ''] = content.split(partialMatch[0]);
