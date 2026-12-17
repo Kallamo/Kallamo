@@ -1,5 +1,5 @@
 // Evidence must appear in the chunk, which keeps tagging confirmed-only.
-// Normalization only drops differences with no meaning here: dashes, quotes, accents, spacing.
+// Normalization only drops differences with no meaning here: dashes, quotes, accents, spacing, markdown marks.
 
 const { foldText } = require('./text-fold');
 
@@ -7,9 +7,12 @@ const { foldText } = require('./text-fold');
 // dash opening a line of dialogue, the quote marks around it.
 const EDGE_NOISE = /^[\s"'`.,;:!?()[\]{}<>\-–—…]+|[\s"'`.,;:!?()[\]{}<>\-–—…]+$/g;
 
-// A model that retypes a quote without accents or with straight quotes is still quoting the chunk.
+const MARKDOWN_MARKS = /[*_#~]+/g;
+
+// A model that retypes a quote without accents, with straight quotes or without the
+// markdown is still quoting the chunk.
 function normalizeEvidence(value) {
-  return foldText(value);
+  return foldText(value).replace(MARKDOWN_MARKS, '').replace(/ {2,}/g, ' ').trim();
 }
 
 // Several excerpts are matched separately: they come from different places in the chunk.

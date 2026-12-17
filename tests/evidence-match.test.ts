@@ -64,4 +64,11 @@ describe('evidence matching', () => {
     expect(evidenceText('one')).toBe('one');
     expect(evidenceText(null)).toBe('');
   });
+  test('accepts a quote with or without the markdown of the chunk', () => {
+    const chunk = '*The hooded stranger* stepped into the **Gilded Anchor**.\n\n## Night falls';
+    expect(chunkContainsEvidence(chunk, 'The hooded stranger stepped into the Gilded Anchor')).toBe(true);
+    expect(chunkContainsEvidence(chunk, 'Night falls')).toBe(true);
+    expect(chunkContainsEvidence('The hooded stranger stepped in.', '*The hooded stranger* stepped in')).toBe(true);
+    expect(chunkContainsEvidence(chunk, 'The hooded man')).toBe(false);
+  });
 });
