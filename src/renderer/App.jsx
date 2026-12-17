@@ -503,6 +503,7 @@ function MainLayout() {
           <SettingsModal
             initialTab={settingsRequest?.tab}
             initialSection={settingsRequest?.section}
+            request={settingsRequest}
             closeRef={settingsCloseRef}
             onClose={() => {
               setShowSettingsModal(false);

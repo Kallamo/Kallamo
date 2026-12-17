@@ -39,7 +39,7 @@ function startingPage(tab, section) {
   return { api: 'connections', interface: 'appearance', advanced: 'generation', about: 'about' }[tab] || tab || 'connections';
 }
 
-export default function SettingsModal({ onClose, initialTab, initialSection, closeRef }) {
+export default function SettingsModal({ onClose, initialTab, initialSection, request = null, closeRef }) {
   const {
     settings,
     handleSaveSettings,
@@ -65,9 +65,9 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
   const [focusModelInput, setFocusModelInput] = useState(false);
 
   useEffect(() => {
-    const sectionIds = { 'system-ai': 'system-ai-config', tagger: 'ai-engine-roles-config' };
-    const targetId = sectionIds[initialSection];
-    if (targetId && activeTab === 'roles') {
+    const sections = { 'system-ai': ['roles', 'system-ai-config'], tagger: ['roles', 'ai-engine-roles-config'], contributors: ['about', 'about-contributors'] };
+    const [page, targetId] = sections[initialSection] || [];
+    if (targetId && activeTab === page) {
       const timer = setTimeout(() => {
         const el = document.getElementById(targetId);
         if (el) {
@@ -76,7 +76,7 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
       }, 150);
       return () => clearTimeout(timer);
     }
-  }, [initialSection, activeTab]);
+  }, [initialSection, activeTab, request]);
 
   useEffect(() => {
     const onKey = (event) => {
@@ -846,6 +846,13 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
     setShowAddApiForm(false);
     setSearchQuery('');
   });
+
+  // A request that arrives while Settings is already open, as from What's New over it, moves to its page.
+  // Each request is a new object, so asking for the same page twice still moves there.
+  useEffect(() => {
+    const page = request?.tab ? startingPage(request.tab, request.section) : null;
+    if (page && page !== activeTab) goTo(page);
+  }, [request]);
 
   const query = searchQuery.trim().toLowerCase();
   const searchResults = query
@@ -1635,7 +1642,7 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
           <a href="https://github.com/Jonathanfcon" target="_blank" rel="noopener noreferrer" className={`${linkButtonClass} gap-2`}><GithubIcon className="h-3.5 w-3.5" />GitHub profile</a>
         </div>
       </SettingsGroup>
-      <SettingsGroup title="Contributors">
+      <SettingsGroup title="Contributors" id="about-contributors">
         <div className="flex flex-col gap-3.5 px-5 py-[1.125rem]">
           <p className="text-[0.8125rem] leading-relaxed text-text-muted">Kallamo is open source under <span className="font-semibold text-text-primary">AGPL-3.0</span>. Pull requests, bug reports and ideas are welcome on GitHub.</p>
           <Contributors linkButtonClass={linkButtonClass} />

@@ -21,7 +21,7 @@ export const CONTRIBUTORS = [
 const MONOGRAM_COLORS = ['#9c27b0', '#3b82f6', '#10b981', '#FBCB2D', '#ff5f56'];
 const FOLDED_AT = 4;
 
-const pullUrl = number => `${REPO}/pull/${number}`;
+export const pullUrl = number => `${REPO}/pull/${number}`;
 const profileUrl = handle => `https://github.com/${handle}`;
 
 function mergedLabel(merged) {
@@ -29,12 +29,12 @@ function mergedLabel(merged) {
   return new Date(year, month - 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 }
 
-function Monogram({ text, index }) {
+export function Monogram({ text, index, className = 'h-10 w-10 text-[0.9375rem]' }) {
   const color = MONOGRAM_COLORS[index % MONOGRAM_COLORS.length];
   return (
     <span
       aria-hidden="true"
-      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[0.9375rem] font-bold"
+      className={`inline-flex shrink-0 items-center justify-center rounded-full font-bold ${className}`}
       style={{
         background: `color-mix(in srgb, ${color} 16%, transparent)`,
         color: `color-mix(in srgb, ${color} 55%, #fff)`,

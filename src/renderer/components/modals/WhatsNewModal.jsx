@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X, Sparkles, PenLine, Globe2, Brain, Plus, RefreshCw, Wrench, Drama, History, ChevronRight } from 'lucide-react';
+import { X, Sparkles, PenLine, Globe2, Brain, Plus, RefreshCw, Wrench, Drama, History, ChevronRight, ExternalLink, GitPullRequest } from 'lucide-react';
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
 import Logo, { Logotype } from '../../logo';
 import { GLOBAL_WHATS_NEW, RELEASES } from './whatsNew';
+import { CONTRIBUTORS, Monogram, pullUrl } from '../../features/settings/Contributors';
 import heroBg from '../../../assets/whats-new-banner.jpg';
 import umweltLockup from '../../../assets/umwelt-lockup.svg';
 
@@ -93,14 +94,33 @@ function ReleaseSections({ version, sections, filter }) {
   });
 }
 
+// Sits inside the credited line's own box, so it reads as that line's footnote.
+function Credit({ handle, pull }) {
+  const index = CONTRIBUTORS.findIndex(person => person.handle === handle);
+  const name = CONTRIBUTORS[index]?.name || handle;
+  return (
+    <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-tint/[0.06] pt-2 text-xs text-text-muted">
+      <Monogram text={name} index={Math.max(index, 0)} className="h-5 w-5 text-[0.625rem]" />
+      <span>Contributed by <span className="font-semibold text-text-primary">{name}</span></span>
+      <a href={pullUrl(pull)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-md border border-border-default bg-surface-panel/70 px-1.5 py-px font-semibold tabular-nums text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"><GitPullRequest className="h-3 w-3" aria-hidden="true" />#{pull}<ExternalLink className="h-3 w-3" aria-hidden="true" /></a>
+    </span>
+  );
+}
+
 function Bullets({ items }) {
   return (
     <ul className="space-y-2">
-      {items.map(item => (
-        <li key={item} className="relative pl-3.5 text-[0.8125rem] leading-relaxed text-text-secondary before:absolute before:left-0 before:top-[0.5625rem] before:h-1 before:w-1 before:rounded-full before:bg-tint/30">
-          {item}
-        </li>
-      ))}
+      {items.map(item => {
+        const text = typeof item === 'string' ? item : item.text;
+        return (
+          <li key={text} className={item.credit
+            ? 'relative -mx-3 rounded-lg border border-tint/[0.07] bg-surface-inset/50 py-2.5 pl-[1.625rem] pr-3 text-[0.8125rem] leading-relaxed text-text-secondary before:absolute before:left-3 before:top-[1.125rem] before:h-1 before:w-1 before:rounded-full before:bg-tint/30'
+            : 'relative pl-3.5 text-[0.8125rem] leading-relaxed text-text-secondary before:absolute before:left-0 before:top-[0.5625rem] before:h-1 before:w-1 before:rounded-full before:bg-tint/30'}>
+            {text}
+            {item.credit && <Credit {...item.credit} />}
+          </li>
+        );
+      })}
     </ul>
   );
 }
