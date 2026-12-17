@@ -445,9 +445,7 @@ export class NarrativeStateSystem {
     const linked = this.linkedRelationshipValue(workspaceId, sourceId, targetId);
     if (dimension.toLowerCase() === 'overall' && linked.value !== null) return { exists: true, value: linked.value };
     const world = NarrativeWorld.of(this.db, workspaceId);
-    // Same gate as isAware: Umwelt dispositions require a registered holder, and a
-    // brand-new Worldbuild sheet may not be in the story file yet.
-    const current = world.exists() && world.ensureEntities([sourceId]).has(sourceId)
+    const current = world.exists()
       ? new StoryReader(world).dispositions(sourceId, { target: targetId })
         .find(record => record.kind === 'disposition' && record.dimension.toLowerCase() === dimension.toLowerCase())
       : undefined;

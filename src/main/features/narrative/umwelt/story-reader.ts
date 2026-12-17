@@ -121,9 +121,8 @@ export class StoryReader {
   }
 
   dispositions(holder: string, options: ReadOptions & { target?: string; dimension?: string } = {}): StoryRecord[] {
-    // Umwelt refuses a holder it has not registered. Worldbuild sheets created by
-    // Create with AI / Update entities may not be in the story file until a write
-    // names them; register first, and treat an unknown id as no dispositions.
+    // Umwelt refuses a holder it has not registered, and a new Worldbuild sheet is not in the
+    // story file until something names it there.
     if (!this.world.ensureEntities([holder]).has(holder)) return [];
     return this.world.call<StoryRecord[]>('dispositions', {
       holder,

@@ -7,6 +7,7 @@ import { runDatabaseMigrations } from '../../src/main/database/migrations.js';
 import { NarrativeStateSystem, type ExtractedNarrativeEvent } from '../../src/main/features/narrative/narrative-state';
 import { NarrativeWorld } from '../../src/main/features/narrative/umwelt/narrative-world';
 import { loadStoryAwareness, loadStoryRecords } from '../../src/main/features/narrative/umwelt/story-projection';
+import { loadStoryRelationship } from '../../src/main/features/narrative/narrative-record-projection';
 import { StoryReader } from '../../src/main/features/narrative/umwelt/story-reader';
 import { StoryTimelines } from '../../src/main/features/narrative/umwelt/story-timelines';
 import { openTestDatabase } from '../sqlite-test-database';
@@ -141,5 +142,59 @@ describe('Narrative records in the story file', () => {
     // Main holds every confirmed turn and nothing of the open one.
     const confirmed = new StoryReader(world).dispositions('tess', { timelineId: 'main' });
     expect(confirmed).toEqual([]);
+  });
+});
+
+describe('Reading someone the story file has not met yet', () => {
+  let directory: string;
+  let db: Database.Database;
+
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), 'kallamo-story-new-sheet-'));
+    db = openTestDatabase(join(directory, 'state.db'));
+    db.pragma('foreign_keys = ON');
+    runDatabaseMigrations(db);
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS entities (
+        id TEXT PRIMARY KEY, workspaceId TEXT, type TEXT NOT NULL, canonicalName TEXT NOT NULL, aliases TEXT,
+        lore TEXT, data TEXT, status TEXT NOT NULL, createdAt INTEGER, last_modified INTEGER
+      );
+      CREATE TABLE IF NOT EXISTS entity_links (
+        id TEXT PRIMARY KEY, workspaceId TEXT, fromId TEXT, relType TEXT,
+        toId TEXT, label TEXT, metadata_json TEXT, createdAt INTEGER
+      );
+    `);
+  });
+
+  afterEach(() => {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  const addSheet = (id: string, name: string) => db.prepare(`
+    INSERT INTO entities (id, workspaceId, type, canonicalName, aliases, lore, data, status) VALUES (?, ?, 'Characters', ?, '[]', NULL, '{}', 'confirmed')
+  `).run(id, WORKSPACE, name);
+
+  test('a sheet made after the story began reads as no bond yet instead of failing', () => {
+    addSheet('elias', 'Elias');
+    addSheet('tess', 'Tess');
+    new NarrativeStateSystem(db).createEvent({
+      workspaceId: WORKSPACE, originId: 'turn-1', interpreterId: 'system-model', allowedEntityIds: new Set(['elias', 'tess']), storyMinute: null,
+      event: {
+        type: 'custom', description: 'Tess and Elias share a meal.', excerpt: 'They eat in silence.', participantIds: ['tess', 'elias'], confidence: 0.98,
+        operations: [{ type: 'relationship', sourceEntityId: 'tess', targetEntityId: 'elias', dimension: 'overall', value: 20, cause: 'first-impression', impact: 'meaningful' }]
+      }
+    });
+    const world = NarrativeWorld.of(db, WORKSPACE);
+    expect(world.exists()).toBe(true);
+
+    // Created by Create with AI: in the Worldbuild, not yet in the story file.
+    addSheet('rook', 'Rook');
+    const reader = new StoryReader(world);
+    expect(reader.dispositions('rook', { target: 'tess' })).toEqual([]);
+    expect(reader.awareness('rook')).toEqual([]);
+    expect(loadStoryRelationship(db, WORKSPACE, 'rook', 'tess')).toBeNull();
+    expect(reader.dispositions('nobody')).toEqual([]);
+    expect(loadStoryRelationship(db, WORKSPACE, 'tess', 'elias')?.payload.value).toBe(20);
   });
 });
