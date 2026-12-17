@@ -16,6 +16,7 @@ import Popover from '../ui/Popover';
 import { Menu, MenuItem, MenuSeparator } from '../ui/Menu';
 import { SettingsHeader, SettingsGroup, SettingsRow, SettingsRadio, IconTile, RunsOnBar, fieldClass } from '../../features/settings/SettingsUi';
 import AppearancePreview, { OptionTile } from '../../features/settings/AppearancePreview';
+import Contributors from '../../features/settings/Contributors';
 import UnsavedChangesBar, { useLeaveGuard } from '../../features/settings/UnsavedChangesBar';
 import { AI_ENGINE_ROLE_DEFINITIONS, SYSTEM_AI_LANGUAGES } from '../../../shared/contracts/ai-engine-roles';
 import retrievalSettingsContract from '../../../shared/retrieval-settings.json';
@@ -1635,11 +1636,12 @@ export default function SettingsModal({ onClose, initialTab, initialSection, clo
         </div>
       </SettingsGroup>
       <SettingsGroup title="Contributors">
-        <div className="flex flex-col gap-4 px-5 py-[1.125rem]">
+        <div className="flex flex-col gap-3.5 px-5 py-[1.125rem]">
           <p className="text-[0.8125rem] leading-relaxed text-text-muted">Kallamo is open source under <span className="font-semibold text-text-primary">AGPL-3.0</span>. Pull requests, bug reports and ideas are welcome on GitHub.</p>
-          <div className="flex items-center gap-4 rounded-xl border border-dashed border-tint/[0.12] bg-surface-inset/60 px-[1.125rem] py-4">
-            <span className="flex shrink-0 pl-2" aria-hidden="true">
-              {[0, 1, 2, 3].map(slot => <span key={slot} className="-ml-2 h-[2.125rem] w-[2.125rem] rounded-full border-[1.5px] border-dashed border-tint/15 bg-surface-well" />)}
+          <Contributors linkButtonClass={linkButtonClass} />
+          <div className="flex items-center gap-4 rounded-xl border border-dashed border-tint/[0.12] bg-surface-inset/60 px-4 py-3">
+            <span className="flex shrink-0" aria-hidden="true">
+              <span className="h-10 w-10 rounded-full border-[1.5px] border-dashed border-tint/15 bg-surface-well" />
             </span>
             <span className="flex-1 text-[0.8125rem] text-text-muted">This space is reserved for future contributors.</span>
             <a href="https://github.com/Kallamo/Kallamo" target="_blank" rel="noopener noreferrer" className={`${linkButtonClass} gap-2`}><GitPullRequest className="h-3.5 w-3.5" aria-hidden="true" />Contribute</a>
