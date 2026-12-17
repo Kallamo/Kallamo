@@ -174,6 +174,13 @@ export default function ChatWorkspaceView() {
     return () => { active = false; window.removeEventListener('roleplay-mode-change', updateMode); };
   }, [activeChat.id, electronAPI]);
 
+  // A chapter's memory update can end while another view is open, so its end is told from here.
+  useEffect(() => electronAPI.onVectorizeDocumentDone?.(({ title, kind, success, error }) => {
+    const chapter = title ? `"${title}"` : 'the chapter';
+    if (success) showToast(`${kind === 'retag' ? 'Tags refreshed' : 'AI memory updated'} for ${chapter}.`, 'success');
+    else showToast(`Memory update failed for ${chapter}: ${error || 'Unknown error'}`, 'error');
+  }), [electronAPI, showToast]);
+
   const handleRoleplayBackgroundChange = useCallback(background => {
     setCachedBackground(activeChat.id, background);
     const requestId = ++roleplayBackgroundRequestRef.current;

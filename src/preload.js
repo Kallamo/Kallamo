@@ -196,6 +196,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   vectorizeDocument: (documentId) => ipcRenderer.invoke('vectorize-document', { documentId }),
   retagDocument: (documentId) => ipcRenderer.invoke('retag-document', { documentId }),
   getDocumentVectorStatus: (documentId) => ipcRenderer.invoke('get-document-vector-status', { documentId }),
+  getDocumentIndexing: () => ipcRenderer.invoke('get-document-indexing'),
+  onVectorizeDocumentDone: (callback) => {
+    const listener = (event, data) => callback(data);
+    ipcRenderer.on('vectorize-document-done', listener);
+    return () => ipcRenderer.off('vectorize-document-done', listener);
+  },
   onVectorizeDocumentProgress: (callback) => {
     const listener = (event, data) => callback(data);
     ipcRenderer.on('vectorize-document-progress', listener);

@@ -2613,20 +2613,36 @@ ipcMain.handle('delete-document-analysis', (event, { id }) => {
   return { success: true };
 });
 
-// Incremental by content hash (see vectorizeDocument).
-ipcMain.handle('vectorize-document', async (event, { documentId }) => {
+// A chapter's memory update outlives the Desk view that started it, so the run is tracked here
+// and its end is announced to the window, whichever view is open.
+const documentIndexing = new Map();
+
+async function runDocumentIndexing(event, documentId, kind, run) {
+  if (documentIndexing.has(documentId)) return { success: false, error: 'This chapter is already being updated.' };
+  const title = db.prepare('SELECT title FROM documents WHERE id = ?').get(documentId)?.title || '';
+  const send = (channel, data) => { try { if (!event.sender.isDestroyed()) event.sender.send(channel, { documentId, kind, ...data }); } catch (e) {} };
+  documentIndexing.set(documentId, { kind, phase: null, done: 0, total: 0 });
   try {
-    const { vectorizeDocument } = require('./workflow-runner');
-    const res = await vectorizeDocument(documentId, (p) => {
-      try { event.sender.send('vectorize-document-progress', { documentId, ...p }); } catch (e) {}
+    const res = await run(progress => {
+      documentIndexing.set(documentId, { kind, ...progress });
+      send('vectorize-document-progress', progress);
     });
+    send('vectorize-document-done', { title, success: true });
     return { success: true, ...res };
   } catch (e) {
-    log.error('[vectorize-document] failed:', e);
-    console.error('[vectorize-document] failed:', e);
+    log.error(`[${kind}-document] failed:`, e);
+    send('vectorize-document-done', { title, success: false, error: e.message });
     return { success: false, error: e.message, stack: e.stack };
+  } finally {
+    documentIndexing.delete(documentId);
   }
-});
+}
+
+ipcMain.handle('get-document-indexing', () => Object.fromEntries(documentIndexing));
+
+// Incremental by content hash (see vectorizeDocument).
+ipcMain.handle('vectorize-document', (event, { documentId }) => runDocumentIndexing(event, documentId, 'vectorize',
+  progress => require('./workflow-runner').vectorizeDocument(documentId, progress)));
 
 // Compares the chapter's text with its stored chunk hashes, not the vectorized flag that any save resets.
 ipcMain.handle('get-document-vector-status', (event, { documentId }) => {
@@ -2652,18 +2668,8 @@ ipcMain.handle('backfill-world-index', async (event, { chatId, tier = 'archive',
   }
 });
 
-ipcMain.handle('retag-document', async (event, { documentId }) => {
-  try {
-    const { retagDocumentChunks } = require('./workflow-runner');
-    const res = await retagDocumentChunks(documentId, (p) => {
-      try { event.sender.send('vectorize-document-progress', { documentId, ...p }); } catch (e) {}
-    });
-    return { success: true, ...res };
-  } catch (e) {
-    console.error('[retag-document] failed:', e);
-    return { success: false, error: e.message };
-  }
-});
+ipcMain.handle('retag-document', (event, { documentId }) => runDocumentIndexing(event, documentId, 'retag',
+  progress => require('./workflow-runner').retagDocumentChunks(documentId, progress)));
 
 // Falls back to the raw literal for legacy rows.
 ipcMain.handle('get-chat-memory-tags', async (event, { chatId }) => {

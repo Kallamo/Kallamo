@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useApp } from '../context/AppContext';
-import WritingEditor, { DEFAULT_WRITING_DESK } from './WritingEditor';
+import WritingEditor, { DEFAULT_WRITING_DESK, indexingStep } from './WritingEditor';
 import ExportBookModal from './ExportBookModal';
 import { importedContentToJson } from './writingExtensions';
 import ConfirmDialog from './ui/ConfirmDialog';
@@ -226,8 +226,24 @@ export default function WritingDeskView({ chat, electronAPI, onOpenEntity }) {
   useEffect(() => {
     if (!electronAPI.onVectorizeDocumentProgress) return undefined;
     return electronAPI.onVectorizeDocumentProgress((d) => {
-      setIndexing(prev => (prev[d.documentId] ? { ...prev, [d.documentId]: { done: d.done, total: d.total } } : prev));
+      setIndexing(prev => ({ ...prev, [d.documentId]: { phase: d.phase, done: d.done, total: d.total } }));
     });
+  }, [electronAPI]);
+
+  useEffect(() => {
+    let active = true;
+    electronAPI.getDocumentIndexing?.().then(running => {
+      if (active && running) setIndexing(prev => ({ ...running, ...prev }));
+    });
+    const off = electronAPI.onVectorizeDocumentDone?.(({ documentId }) => {
+      setIndexing(prev => {
+        if (!prev[documentId]) return prev;
+        const next = { ...prev };
+        delete next[documentId];
+        return next;
+      });
+    });
+    return () => { active = false; off?.(); };
   }, [electronAPI]);
 
   const handleIndexing = useCallback((docId, on) => {
@@ -597,7 +613,7 @@ export default function WritingDeskView({ chat, electronAPI, onOpenEntity }) {
           <>
             <span className={`min-w-0 flex-1 truncate ${active ? 'font-semibold' : ''}`}>{doc.title || 'Untitled'}</span>
             {indexing[doc.id] && (
-              <Tooltip content={indexing[doc.id].total ? `Updating the AI's memory, ${indexing[doc.id].done} of ${indexing[doc.id].total}` : "Updating the AI's memory"}>
+              <Tooltip content={indexing[doc.id].total ? `Updating the AI's memory: ${indexingStep(indexing[doc.id]).toLowerCase() || 'passages'}, ${indexing[doc.id].done} of ${indexing[doc.id].total}` : "Updating the AI's memory"}>
                 <span className="inline-flex shrink-0 text-status-info"><IndexingGlyph animated className="h-4 w-4" /></span>
               </Tooltip>
             )}

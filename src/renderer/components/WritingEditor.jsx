@@ -624,6 +624,9 @@ function countWords(text) {
   return t ? t.split(/\s+/).length : 0;
 }
 
+const INDEXING_STEPS = { embedding: 'Reading passages', tagging: 'Tagging passages' };
+export const indexingStep = progress => INDEXING_STEPS[progress?.phase] || '';
+
 // Colour carries the state; the accent stays for interaction only.
 export const MEMORY_PILL = {
   busy: { Icon: IndexingGlyph, label: 'Updating memory', cls: 'border-status-info/35 bg-status-info/10 text-status-info' },
@@ -775,7 +778,6 @@ export default function WritingEditor({
       else {
         setVecStatus('error');
         setVecError(res?.error || 'Unknown error');
-        showToast?.(`Memory update failed: ${res?.error || 'Unknown error'}`, 'error');
         console.error('[vectorize-document] backend error:', res?.error, res?.stack);
       }
     } catch (e) {
@@ -1231,8 +1233,8 @@ export default function WritingEditor({
           className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border pl-2 pr-2 text-xs font-semibold transition-colors disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${pill.cls}`}
         >
           <pill.Icon animated={busy} className="h-3.5 w-3.5 shrink-0" />
-          {pill.label}
-          {busy && progress && <span className="tabular-nums opacity-80">{progress.done} of {progress.total}</span>}
+          {(busy && indexingStep(progress)) || pill.label}
+          {busy && progress?.total > 0 && <span className="tabular-nums opacity-80">{progress.done} of {progress.total}</span>}
           {!busy && <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
         </button>
         <Menu anchorRef={vecBtnRef} open={vecMenuOpen} onClose={() => setVecMenuOpen(false)} label="AI memory" className="w-72">
