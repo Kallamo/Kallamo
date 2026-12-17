@@ -96,4 +96,23 @@ describe('Update entities origin', () => {
     harness.store.deleteEntity('nora');
     expect(origins()).toEqual([]);
   });
+  test('records whether the change was read from the story, also once an import passage is gone', () => {
+    const chunk = (id: string, ownerType: string) => harness.db.prepare(`
+      INSERT INTO knowledge_chunks (id, ownerId, ownerType, source, text, vector, createdAt) VALUES (?, 'ws', ?, 'x', 'x', '[]', 1)
+    `).run(id, ownerType);
+    chunk('from-chat', 'chat_memory');
+    chunk('from-chapter', 'document');
+    const write = (id: string, evidence: string[]) => {
+      insertEntity(harness.db, id, { data: { occupation: 'Ferrywoman' } });
+      harness.store.withUpdateOrigin(id, { appliedBy: 'automatic', evidence }, () => {
+        harness.store.updateEntity(id, { data: { occupation: 'Toll keeper' } });
+      });
+      return (harness.db.prepare('SELECT story_made FROM entity_update_origins WHERE entity_id = ?').get(id) as any).story_made;
+    };
+    expect(write('nora', ['from-chat'])).toBe(1);
+    expect(write('ida', ['from-chapter', 'from-chat'])).toBe(1);
+    expect(write('mera', ['from-chapter'])).toBe(0);
+    expect(write('cass', ['import_0f3c'])).toBe(0);
+    expect(write('rue', [])).toBe(0);
+  });
 });

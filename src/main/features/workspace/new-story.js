@@ -3,6 +3,7 @@ const { nextStoryTitle } = require('./story-title');
 const { replaceEntityId } = require('../worldbuild/entity-references');
 const { markPending, clearPending } = require('./pending-workspaces');
 const { copyOrigins, copyUids } = require('../worldbuild/package-identity');
+const { chunkSource, readFromStory } = require('../worldbuild/update-origin-source');
 
 // A new story in the same world: a new workspace with this one's Worldbuild, documents, memories
 // and settings, as the world stood before the story changed it. Edits made by hand stay.
@@ -91,23 +92,18 @@ function writeField(data, key, stored) {
 const sameLink = (link, row) => link.fromRef === row.fromId && link.toRef === row.toId && link.relType === row.relType
   && (link.label || null) === (row.label || null);
 
-// A change read from the chat is the story's; one read only from documents is building the world.
-function storyMadeUpdate(chunkOwner, evidence) {
-  const owners = evidence.map(chunkOwner);
-  return !owners.length || owners.some(owner => owner !== 'document' && owner !== 'chat_kb' && owner !== 'import_source');
-}
-
 /** Takes back, inside the package, what the story changed. Values edited by hand afterwards stay. */
 function resetPackage(db, workspaceId, payload, start) {
   const entities = new Map(payload.entities.map(entity => [entity.ref, entity]));
   payload.links = Array.isArray(payload.links) ? payload.links : [];
 
   if (hasTable(db, 'entity_update_origins')) {
-    const ownerOf = db.prepare('SELECT ownerType FROM knowledge_chunks WHERE id = ?');
-    const chunkOwner = id => ownerOf.get(id)?.ownerType || 'missing';
+    const source = chunkSource(db);
     const rows = db.prepare('SELECT * FROM entity_update_origins WHERE workspace_id = ? ORDER BY created_at DESC, rowid DESC').all(workspaceId);
     for (const row of rows) {
-      if (!storyMadeUpdate(chunkOwner, parseJson(row.evidence_json, []))) continue;
+      // Rows from before story_made have only the passages, which may be gone by now.
+      const storyMade = row.story_made == null ? readFromStory(parseJson(row.evidence_json, []).map(source)) : row.story_made === 1;
+      if (!storyMade) continue;
       const entity = entities.get(row.entity_id);
       if (row.kind === 'field' && entity) {
         entity.data = entity.data || {};

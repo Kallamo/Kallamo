@@ -1875,6 +1875,15 @@ const MIGRATIONS = [
           ON worldbuild_knowledge_sources (workspace_id, source_type, source_id);
       `);
     }
+  },
+  {
+    // Whether a change was read from the story, kept when it happens: the passages behind it can be
+    // gone by the time a new story asks. Older rows stay null.
+    id: 'entity_update_origins_story_v1',
+    up: (db) => {
+      if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'entity_update_origins'").get()) return;
+      db.exec('ALTER TABLE entity_update_origins ADD COLUMN story_made INTEGER');
+    }
   }
 ];
 

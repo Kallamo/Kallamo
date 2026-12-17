@@ -71,6 +71,25 @@ describe('the world before the story', () => {
     expect(payload.entities[0].data).toEqual({ age: '34' });
   });
 
+  test('keeps what an import filled in after its passages were deleted, and changes with no passage', () => {
+    origin('mara', 'field', 'status', undefined, 'alive', ['import_0f3c']);
+    origin('mara', 'field', 'age', undefined, '34', []);
+    origin('mara', 'field', 'mood', undefined, 'calm', ['gone-chunk']);
+    const payload = packageOf([{ ref: 'mara', canonicalName: 'Mara', data: { status: 'alive', age: '34', mood: 'calm' } }]);
+    resetPackage(db, 'ws', payload, null);
+    expect(payload.entities[0].data).toEqual({ status: 'alive', age: '34', mood: 'calm' });
+  });
+
+  test('goes by the source recorded with the change over the passages', () => {
+    origin('mara', 'field', 'job', 'keeper', 'smuggler', ['from-chapter']);
+    origin('mara', 'field', 'age', undefined, '34', ['from-chat']);
+    db.prepare("UPDATE entity_update_origins SET story_made = 1 WHERE target = 'job'").run();
+    db.prepare("UPDATE entity_update_origins SET story_made = 0 WHERE target = 'age'").run();
+    const payload = packageOf([{ ref: 'mara', canonicalName: 'Mara', data: { job: 'smuggler', age: '34' } }]);
+    resetPackage(db, 'ws', payload, null);
+    expect(payload.entities[0].data).toEqual({ job: 'keeper', age: '34' });
+  });
+
   test('a field the story added is removed, and a link it added goes', () => {
     entity('mara'); entity('aldous');
     origin('mara', 'field', 'customFields.debt', undefined, 'Owes the guild', ['from-chat']);

@@ -5,6 +5,7 @@ const { discardEnrichPending, normalizeRelationshipLabel } = require('./features
 const { foldText } = require('./features/world-index/text-fold');
 const { defaultRaceFor, withFieldDefaults } = require('./features/worldbuild/field-defaults');
 const { countEntityReferences, releaseEntityReferences, replaceEntityId, repointEntityReferences } = require('./features/worldbuild/entity-references');
+const { chunkSource, readFromStory } = require('./features/worldbuild/update-origin-source');
 const path = require('path');
 
 // Story records cannot be repointed; the story file supersedes or ends them once the rows above change.
@@ -270,13 +271,15 @@ function withUpdateOrigin(entityId, origin, apply) {
     if (!before || !after) return result;
     const insert = db.prepare(`
       INSERT INTO entity_update_origins (
-        workspace_id, change_id, entity_id, kind, target, previous_json, next_json, applied_by, run_id, evidence_json, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        workspace_id, change_id, entity_id, kind, target, previous_json, next_json, applied_by, run_id, evidence_json, story_made, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const now = Date.now();
-    const evidence = JSON.stringify([...new Set(origin.evidence || [])]);
+    const chunkIds = [...new Set(origin.evidence || [])];
+    const evidence = JSON.stringify(chunkIds);
+    const storyMade = readFromStory(chunkIds.map(chunkSource(db))) ? 1 : 0;
     const record = (kind, target, previous, next) => insert.run(
-      after.workspaceId, crypto.randomUUID(), entityId, kind, target, previous, next, origin.appliedBy, origin.runId || null, evidence, now
+      after.workspaceId, crypto.randomUUID(), entityId, kind, target, previous, next, origin.appliedBy, origin.runId || null, evidence, storyMade, now
     );
     for (const key of new Set([...Object.keys(before.fields), ...Object.keys(after.fields)])) {
       const had = Object.hasOwn(before.fields, key);
