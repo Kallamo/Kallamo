@@ -89,6 +89,7 @@ const { runModelTagger } = require('./features/world-index/tagger');
 const { applyNameTags, createNameMatcher, refreshWorkspaceNameTags, loadWorkspaceEntities } = require('./features/world-index/name-tags');
 const { saveChunkStatus } = require('./features/world-index/chunk-status');
 const { checkProposal } = require('./features/world-index/name-quality');
+const { entitiesNamedInPart } = require('./features/world-index/name-parts');
 const { collectLowercaseWords, findCandidateMentions } = require('./features/world-index/literal-mentions');
 const { foldText } = require('./features/world-index/text-fold');
 const {
@@ -2219,6 +2220,12 @@ function applyChunkTags(chunkTags, chunkRecords, workspaceId = null, { lowercase
             for (const t of entry.tags) {
                 let entityRef = resolveEntity(ws, t.tag, t.value) || resolveEntity(ws, null, t.value)
                     || (t.surface ? resolveEntity(ws, null, t.surface) : null);
+                // A wrong link only marks a passage, while a duplicate splits the entity,
+                // so a short name with one owner is linked to it.
+                if (!entityRef) {
+                    const owners = entitiesNamedInPart(t.value, t.tag, knownEntities(ws));
+                    if (owners.length === 1) entityRef = owners[0].id;
+                }
                 if (!entityRef && allowCreate) {
                     const proposalData = proposalDataForMention(t.tag, t.proposalKind);
                     if (!proposalData) continue;

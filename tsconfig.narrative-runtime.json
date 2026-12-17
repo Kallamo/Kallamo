@@ -16,6 +16,7 @@
     "src/main/features/narrative/worldbuild-entity-discovery.js",
     "src/main/features/world-index/literal-mentions.js",
     "src/main/features/world-index/text-fold.js",
+    "src/main/features/world-index/name-parts.js",
     "src/main/features/worldbuild/knowledge-service.js",
     "src/main/features/worldbuild/field-defaults.js",
     "src/main/features/worldbuild/event-occurrences.ts",
