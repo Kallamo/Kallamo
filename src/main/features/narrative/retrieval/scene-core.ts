@@ -1,4 +1,5 @@
-import { renderEntity, type EntityTier, type WorldbuildView } from './entity-tiers';
+import { parseObject, renderEntity, type EntityTier, type WorldbuildView } from './entity-tiers';
+import { normalizeLocationSize } from '../../../../shared/location-sizes';
 import type { DraftItem } from './items';
 import { isRetired, ROLE_PRIORITY } from './salience';
 import type { NameIndex } from './needs';
@@ -88,6 +89,31 @@ function entityItem(view: WorldbuildView, id: string, tier: EntityTier, group: s
   return build(tier);
 }
 
+const NEIGHBOURS_SHOWN = 10;
+const LARGE_SIZES = new Set(['region', 'area']);
+
+// A room comes with the place around it, which holds the layout; one level only, since above a
+// place is a whole town. Anywhere else the places beside it are named.
+function surroundings(view: WorldbuildView, locationId: string): Array<DraftItem | null> {
+  const parentId = view.links(locationId).find(link => link.direction === 'from' && link.relType === 'inside')?.otherId;
+  const parent = parentId ? view.entity(parentId) : undefined;
+  if (!parentId || !parent) return [];
+  const sizeOf = (id: string) => normalizeLocationSize(parseObject(view.entity(id)?.data).size);
+  if (sizeOf(locationId) === 'spot' && !LARGE_SIZES.has(sizeOf(parentId) ?? '')) return [entityItem(view, parentId, 'sheet', 'Location')];
+  const neighbours = view.links(parentId)
+    .filter(link => link.direction === 'to' && link.relType === 'inside' && link.otherId !== locationId)
+    .map(link => view.nameOf(link.otherId))
+    .filter((name): name is string => Boolean(name))
+    .sort((left, right) => left.localeCompare(right));
+  if (!neighbours.length) return [];
+  const shown = neighbours.slice(0, NEIGHBOURS_SHOWN);
+  const more = neighbours.length > shown.length ? `, and ${neighbours.length - shown.length} more` : '';
+  return [{
+    key: 'scene:neighbours', section: 'core', needIds: [], tier: 'line', holders: [], group: 'Location', priority: ROLE_PRIORITY.core,
+    text: `Also inside ${parent.canonicalName}: ${shown.join(', ')}${more}`
+  }];
+}
+
 /**
  * The scene as the narrator needs it on every turn: where and when, everyone present at the depth
  * the turn needs them, how they stand toward each other, and what each one perceived.
@@ -141,7 +167,10 @@ export function buildSceneCore(input: {
   }
   const talking = [...present, ...nearby.filter(id => involved.has(id))];
   for (const id of scene.objectIds) push(entityItem(view, id, involved.has(id) ? 'sheet' : 'card', 'Objects here'));
-  if (scene.locationId) push(entityItem(view, scene.locationId, 'card', 'Location'));
+  if (scene.locationId) {
+    push(entityItem(view, scene.locationId, 'sheet', 'Location'));
+    for (const item of surroundings(view, scene.locationId)) push(item);
+  }
   // Only the scene's own place lists what it holds; anywhere else that is read from the item's side.
   const stocked = scene.locationId ? itemsHere(view, scene.locationId, new Set(scene.objectIds)) : [];
   if (stocked.length) items.push({ key: 'scene:items-here', section: 'core', needIds: [], tier: 'line', holders: [], group: 'Location', priority: ROLE_PRIORITY.core, text: stocked.join('\n') });

@@ -98,6 +98,35 @@ describe('Need-driven context assembly', () => {
     expect(result.context).toContain('Kept here: Barrel of Ale');
   });
 
+  test('the scene\'s place comes whole; a room brings the place around it, anywhere else the places beside it are named', async () => {
+    const insert = db.prepare("INSERT INTO entities (id, workspaceId, type, canonicalName, aliases, lore, data, status) VALUES (?, ?, 'Locations', ?, '[]', NULL, ?, 'confirmed')");
+    insert.run('town', WORKSPACE, 'Saltmere', JSON.stringify({ size: 'area', description: 'A fishing town.' }));
+    insert.run('house', WORKSPACE, 'Harlow House', JSON.stringify({ size: 'place', description: 'Two floors. The kitchen and the study are downstairs, the bedrooms upstairs.' }));
+    insert.run('kitchen', WORKSPACE, 'Kitchen', JSON.stringify({ size: 'spot', description: 'Warm and low. A back door opens on the yard.' }));
+    insert.run('study', WORKSPACE, 'Study', JSON.stringify({ size: 'spot', description: 'Shelves to the ceiling.' }));
+    insert.run('docks', WORKSPACE, 'Docks', JSON.stringify({ size: 'place', description: 'Wet planks.' }));
+    const link = db.prepare("INSERT INTO entity_links (id, workspaceId, fromId, relType, toId) VALUES (?, ?, ?, 'inside', ?)");
+    link.run('i1', WORKSPACE, 'kitchen', 'house');
+    link.run('i2', WORKSPACE, 'study', 'house');
+    link.run('i3', WORKSPACE, 'house', 'town');
+    link.run('i4', WORKSPACE, 'docks', 'town');
+    const at = (locationId: string) => assembleContext({
+      db, workspaceId: WORKSPACE, mode: 'roleplay', request: 'I look around.', lastReply: '',
+      scene: { ...scene, locationId }, ceiling: 20000, estimateTokens: estimate, source
+    });
+
+    const kitchen = (await at('kitchen')).context;
+    expect(kitchen).toContain('A back door opens on the yard.');
+    expect(kitchen).toContain('the bedrooms upstairs.');
+    expect(kitchen).toContain('Places inside: Kitchen, Study');
+    expect(kitchen).not.toContain('A fishing town.');
+
+    const house = (await at('house')).context;
+    expect(house).toContain('the bedrooms upstairs.');
+    expect(house).toContain('Also inside Saltmere: Docks');
+    expect(house).not.toContain('A fishing town.');
+  });
+
   test('a name the turn does not write and no need asks for stays out', async () => {
     const result = await assembleContext({
       db, workspaceId: WORKSPACE, mode: 'roleplay', request: 'I strike the iron.', lastReply: '',
