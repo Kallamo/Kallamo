@@ -4,6 +4,7 @@
 const { TAGGER_RESPONSE_SCHEMA, parseTaggerResponse, createTaggerBatches } = require('./tagger-response');
 const { matchedEvidence, evidenceText } = require('./evidence-match');
 const { buildCategoryResolver } = require('./category-match');
+const { isConnectionFailure } = require('../llm/llm.service');
 
 const TAGGER_MAX_TOKENS = 4096;
 // Kept low: higher earns 429s from most providers.
@@ -144,6 +145,8 @@ async function runModelTagger({
     for (const record of batch) outcomes.set(record.id, { status: 'failed', error, rejected: 0 });
     report(batch.length);
   };
+  // Every batch after a lost connection would fail the same way, each waiting out the request timeout.
+  let connectionLost = null;
 
   const attempt = async (batch) => {
     const numbered = renderTaggerChunks(batch, detected, candidates);
@@ -192,10 +195,15 @@ async function runModelTagger({
       report(batch.length);
       return;
     }
+    if (connectionLost) {
+      fail(batch, connectionLost);
+      return;
+    }
     let result;
     try {
       result = await attempt(batch);
     } catch (error) {
+      if (isConnectionFailure(error)) connectionLost = `The connection to the model failed: ${error.message}`;
       // A batch over the payload limit is split like a cut reply: halves are smaller requests.
       if (error?.code === 'MAX_API_PAYLOAD_EXCEEDED' && batch.length > 1) {
         result = { cut: true, error: error.message };

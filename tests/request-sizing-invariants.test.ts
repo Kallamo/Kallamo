@@ -100,6 +100,22 @@ describe('every request is bounded', () => {
     expect([...outcomes.values()].every(outcome => outcome.status === 'completed')).toBe(true);
     expect(sent.filter(count => count === 1)).toHaveLength(4);
   });
+
+  test('the Tagger stops asking once the connection to the model is lost', async () => {
+    const { runModelTagger } = require('../src/main/features/world-index/tagger');
+    const { describeConnectionFailure } = require('../src/main/features/llm/llm.service');
+    const records = Array.from({ length: 6 }, (_, index) => ({ id: `c${index}`, text: `Passage ${index}. ${'The ferry crossed at dawn. '.repeat(400)}` }));
+    let calls = 0;
+    const send = async () => {
+      calls++;
+      const cause = Object.assign(new Error('Headers Timeout Error'), { code: 'UND_ERR_HEADERS_TIMEOUT' });
+      throw describeConnectionFailure(new TypeError('fetch failed', { cause }));
+    };
+    const { outcomes } = await runModelTagger({ records, categories: [{ name: 'Characters', description: '' }], send, concurrency: 1 });
+    expect(calls).toBe(1);
+    expect([...outcomes.values()].every(outcome => outcome.status === 'failed')).toBe(true);
+    expect([...outcomes.values()].at(-1)?.error).toMatch(/connection to the model failed/);
+  });
 });
 
 describe('the cached prefix survives turns that change retrieval', () => {
