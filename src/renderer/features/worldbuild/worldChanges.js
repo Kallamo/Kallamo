@@ -53,6 +53,7 @@ function describeProgress(detail, who) {
 
 function describeEntity(detail, nameOf, entityId) {
   const identity = detail.identityUpdate;
+  if (identity?.mergeIntoId) return { label: 'Merged', text: `${identity.previousCanonicalName} merged into ${identity.canonicalName}.` };
   if (identity?.canonicalName) return { label: 'Renamed', text: `Name: ${identity.previousCanonicalName} → ${identity.canonicalName}.` };
   if (identity) return { label: 'New alias', text: `Aliases added to ${identity.previousCanonicalName || nameOf(entityId)}: ${(identity.aliases || []).join(', ')}.` };
   const type = meta(detail.type).label;

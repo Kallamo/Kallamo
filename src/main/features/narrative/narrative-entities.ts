@@ -7,6 +7,7 @@ import { applyStartingProfile, resolveStartingProfile, type StartingProfile } fr
 import { beginReplacement, cancelReplacement, completeReplacement } from './umwelt/story-lifecycle';
 import { retireStoryEntity } from './umwelt/story-entities';
 import { creationKindOf, DEFAULT_ENTITY_CREATION_POLICY, type EntityCreationPolicy } from '../../../shared/entity-creation-policy';
+const { entitiesNamedInPart } = require('../world-index/name-parts');
 
 
 export type NarrativeEntityType = 'Characters' | 'Creatures' | 'Locations' | 'Items' | 'Races' | 'Factions';
@@ -65,6 +66,8 @@ export interface NarrativeEntityIdentityUpdate {
 interface StoredNarrativeEntityIdentityUpdate extends NarrativeEntityIdentityUpdate {
   previousCanonicalName: string;
   previousAliases: string[];
+  /** The existing entity the renamed one turned out to be; approving merges the two. */
+  mergeIntoId?: string;
 }
 
 export interface NarrativeEntityChange {
@@ -156,6 +159,14 @@ export class NarrativeEntitySystem {
     if (mode === 'off') {
       return this.saveChange(workspaceId, changeId, null, false, { ...proposal, reason: 'The AI does not create this kind of thing in this workspace.' }, 'rejected', provenanceId);
     }
+    // Linking on a guess would mix the facts of two people unseen, so a name that may be someone
+    // already known goes to the user instead.
+    const known = proposal.identityEstablished ? this.mayAlreadyExist(workspaceId, proposal) : [];
+    if (known.length) {
+      const names = known.slice(0, 3).map(row => row.canonicalName).join(', ');
+      const reason = `"${proposal.name}" may be ${names}, already in the world.`;
+      return this.saveChange(workspaceId, changeId, null, false, { ...proposal, decision: 'ambiguous', reason }, 'pending', provenanceId);
+    }
     const established = proposal.decision === 'new' && proposal.identityEstablished;
     // A room or a scene's place is only created inside somewhere the world already has.
     const homeless = proposal.type === 'Locations' && SCENE_LOCATION_SIZES.has(proposal.size ?? 'place') && !proposal.insideId;
@@ -210,16 +221,23 @@ export class NarrativeEntitySystem {
 
     const requestedNames = [canonicalChanged ? desiredCanonicalName : '', ...aliases].filter(Boolean);
     const conflict = this.findIdentityCollision(workspaceId, entity.id, requestedNames);
-    if (updatePolicy === 'automatic' && conflict) return undefined;
+    // A rename onto a name the world already has would leave two sheets for one being; approval merges them.
+    const mergeInto = conflict && canonicalChanged && conflict.type === entity.type
+      && [conflict.canonicalName, ...parseAliases(conflict.aliases)].some(name => normalizeIdentity(name) === normalizeIdentity(desiredCanonicalName))
+      ? conflict
+      : undefined;
+    if (updatePolicy === 'automatic' && conflict && !mergeInto) return undefined;
     const storedUpdate: StoredNarrativeEntityIdentityUpdate = {
       ...update,
       ...(canonicalChanged ? { canonicalName: desiredCanonicalName } : {}),
       aliases,
       previousCanonicalName: entity.canonicalName,
       previousAliases: existingAliases,
-      ...(conflict ? { reason: update.reason || `Identity overlaps with ${conflict.canonicalName}.` } : {})
+      ...(mergeInto
+        ? { mergeIntoId: mergeInto.id, reason: update.reason || `${entity.canonicalName} is ${mergeInto.canonicalName}; approving merges the two sheets.` }
+        : conflict ? { reason: update.reason || `Identity overlaps with ${conflict.canonicalName}.` } : {})
     };
-    const proposal = identityUpdateProposal(entity, storedUpdate, Boolean(conflict));
+    const proposal = identityUpdateProposal(entity, storedUpdate, Boolean(conflict && !mergeInto));
     const canApply = updatePolicy === 'automatic'
       && update.confidence >= AUTO_CONFIDENCE
       && !conflict;
@@ -230,7 +248,7 @@ export class NarrativeEntitySystem {
       entity.id,
       false,
       proposal,
-      canApply ? 'applied' : conflict ? 'conflicting' : 'pending',
+      canApply ? 'applied' : conflict && !mergeInto ? 'conflicting' : 'pending',
       provenanceId,
       storedUpdate
     );
@@ -289,6 +307,12 @@ export class NarrativeEntitySystem {
       return this.getChange(workspaceId, changeId)!;
     }
 
+    if (change.identityUpdate?.mergeIntoId) {
+      // The merge belongs to the entity store, which runs it before the approval lands here.
+      if (this.getIdentityTarget(workspaceId, change.identityUpdate.entityId)) throw new Error('Merge the two sheets before approving.');
+      this.updateStatus(workspaceId, changeId, 'applied', change.identityUpdate.mergeIntoId);
+      return this.getChange(workspaceId, changeId)!;
+    }
     if (change.identityUpdate) {
       this.applyIdentityUpdate(workspaceId, change.identityUpdate);
       this.updateStatus(workspaceId, changeId, 'applied', change.identityUpdate.entityId);
@@ -665,16 +689,36 @@ export class NarrativeEntitySystem {
     }
   }
 
+  // A provisional entity of an active turn is already in the story, so its name counts as known.
   private findExactMatch(workspaceId: string, proposal: NarrativeEntityProposal): EntityRow | undefined {
-    const wanted = new Set([proposal.name, ...(proposal.aliases ?? [])].map(normalizeIdentity).filter(Boolean));
-    const rows = this.db.prepare(`
-      SELECT id, type, canonicalName, aliases FROM entities
-      WHERE workspaceId = ? AND status != 'proposed'
-    `).all(workspaceId) as EntityRow[];
-    return rows.find(row => {
-      const names = [row.canonicalName, ...parseAliases(row.aliases)].map(normalizeIdentity);
-      return names.some(name => wanted.has(name));
-    });
+    return this.entitiesIn(workspaceId, 'story').find(row => namedAs(row, proposal));
+  }
+
+  /**
+   * Entities the proposal may be: one waiting for review outside the story under the same name,
+   * or one whose longer name holds this one, as Selka Venn holds "Selka".
+   */
+  private mayAlreadyExist(workspaceId: string, proposal: NarrativeEntityProposal): EntityRow[] {
+    const waiting = this.entitiesIn(workspaceId, 'waiting').filter(row => row.type === proposal.type);
+    const candidates = [...this.entitiesIn(workspaceId, 'story'), ...waiting];
+    const byPart = entitiesNamedInPart(proposal.name, proposal.type, candidates.map(row => ({ ...row, aliases: parseAliases(row.aliases) }))) as EntityRow[];
+    const ids = new Set([...waiting.filter(row => namedAs(row, proposal)), ...byPart].map(row => row.id));
+    return candidates.filter(row => ids.has(row.id));
+  }
+
+  // 'story': confirmed, or provisional from an active turn. 'waiting': proposed outside the story, as by the Tagger.
+  private entitiesIn(workspaceId: string, set: 'story' | 'waiting'): EntityRow[] {
+    const created = (live: string) => `EXISTS (
+      SELECT 1 FROM roleplay_entity_changes changes
+      LEFT JOIN narrative_origin_lifecycle lifecycle
+        ON lifecycle.workspace_id = changes.workspace_id AND lifecycle.origin_id = changes.provenance_id
+      WHERE changes.workspace_id = entities.workspaceId AND changes.entity_id = entities.id AND changes.created_entity = 1 ${live}
+    )`;
+    const where = set === 'story'
+      ? `(status != 'proposed' OR ${created("AND changes.status = 'pending' AND COALESCE(lifecycle.status, 'active') = 'active'")})`
+      : `status = 'proposed' AND NOT ${created('')}`;
+    return this.db.prepare(`SELECT id, type, canonicalName, aliases FROM entities WHERE workspaceId = ? AND ${where}`)
+      .all(workspaceId) as EntityRow[];
   }
 
   // An entity a reverted turn created waits as proposed; the same character arriving again takes it back.
@@ -799,6 +843,11 @@ export class NarrativeEntitySystem {
     for (const table of ['roleplay_resource_changes', 'roleplay_progress_changes', 'roleplay_skill_changes', 'roleplay_condition_changes']) {
       if (this.hasTable(table)) this.db.prepare(`UPDATE ${table} SET status = 'rejected', resolved_at = ? WHERE workspace_id = ? AND entity_id = ? AND status = 'pending'`).run(now, workspaceId, entityId);
     }
+    // Later mentions linked to it go with it.
+    this.db.prepare(`
+      UPDATE roleplay_entity_changes SET status = 'rejected', resolved_at = ?
+      WHERE workspace_id = ? AND entity_id = ? AND created_entity = 0 AND status = 'applied'
+    `).run(now, workspaceId, entityId);
     this.db.prepare('DELETE FROM entity_links WHERE workspaceId = ? AND (fromId = ? OR toId = ?)').run(workspaceId, entityId, entityId);
     this.db.prepare('DELETE FROM entities WHERE workspaceId = ? AND id = ?').run(workspaceId, entityId);
     retireStoryEntity(this.db, workspaceId, entityId);
@@ -982,6 +1031,11 @@ function hydrateChange(row: Record<string, unknown>): NarrativeEntityChange {
     createdAt: Number(row.created_at),
     resolvedAt: row.resolved_at === null ? null : Number(row.resolved_at)
   };
+}
+
+function namedAs(row: EntityRow, proposal: NarrativeEntityProposal): boolean {
+  const wanted = new Set([proposal.name, ...(proposal.aliases ?? [])].map(normalizeIdentity).filter(Boolean));
+  return [row.canonicalName, ...parseAliases(row.aliases)].some(name => wanted.has(normalizeIdentity(name)));
 }
 
 function parseAliases(value: string): string[] {

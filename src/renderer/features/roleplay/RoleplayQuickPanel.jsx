@@ -1157,12 +1157,14 @@ function describeRecentChange(change, names, definitions) {
       const details = [];
       if (identity.canonicalName) details.push(`Name: ${identity.previousCanonicalName} → ${identity.canonicalName}.`);
       if (identity.aliases?.length) details.push(`Aliases added to ${identity.canonicalName || identity.previousCanonicalName}: ${identity.aliases.join(', ')}.`);
+      if (identity.mergeIntoId && isPendingChange(change)) details.push('Approving merges the two sheets.');
       if (isPendingChange(change)) details.push('Awaiting identity review.');
       return details;
     }
     const label = change.proposal?.type?.replace(/s$/, '') || 'Entity';
     const action = change.createdEntity ? 'created' : isPendingChange(change) ? 'awaiting identity review' : 'matched';
     const lines = [`${label} ${action}: ${change.proposal?.name || 'Unnamed entity'}`];
+    if (isPendingChange(change) && change.proposal?.decision === 'ambiguous' && change.proposal.reason) lines.push(change.proposal.reason);
     if (change.proposal?.type === 'Locations' && (change.proposal.size || change.proposal.insideId)) {
       const size = locationSizeLabel(change.proposal.size) || 'Location';
       const parent = change.proposal.insideId ? names.get(change.proposal.insideId) : null;

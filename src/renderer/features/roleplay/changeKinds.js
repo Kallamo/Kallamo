@@ -107,6 +107,7 @@ export function narrativeEventLabel(record) {
 /** A readable name for an entity change: renamed, aliases, or what was introduced. */
 export function entityChangeLabel(change) {
   const identity = change.identityUpdate;
+  if (identity?.mergeIntoId) return 'Merge';
   if (identity?.canonicalName) return 'Renamed';
   if (identity) return 'New alias';
   if (change.status === 'conflicting') return 'Unclear';

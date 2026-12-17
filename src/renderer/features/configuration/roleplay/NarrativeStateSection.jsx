@@ -221,7 +221,7 @@ export function describeChange(item, names) {
       return {
         label: entityChangeLabel(item),
         title: identity.canonicalName ? `${identity.previousCanonicalName} → ${identity.canonicalName}` : `${identity.previousCanonicalName}: ${(identity.aliases || []).join(', ')}`,
-        detail: [identity.reason, identity.canonicalName ? 'The previous name stays as an alias.' : ''].filter(Boolean).join(' ')
+        detail: [identity.reason, identity.canonicalName && !identity.mergeIntoId ? 'The previous name stays as an alias.' : ''].filter(Boolean).join(' ')
       };
     }
     const proposal = item.proposal || {};
@@ -232,7 +232,8 @@ export function describeChange(item, names) {
     return {
       label: entityChangeLabel(item),
       title: proposal.name || 'Unnamed',
-      detail: [placement ? `${placement}.` : '', item.status === 'conflicting' ? `Unclear: ${proposal.reason || proposal.description || ''}` : proposal.description || proposal.reason, startingProfileText(proposal.startingProfile)].filter(Boolean).join(' '),
+      detail: [placement ? `${placement}.` : '', item.status === 'conflicting' ? `Unclear: ${proposal.reason || proposal.description || ''}` : proposal.description || proposal.reason,
+        item.status === 'pending' && proposal.decision === 'ambiguous' && proposal.description ? proposal.reason : '', startingProfileText(proposal.startingProfile)].filter(Boolean).join(' '),
       who: [
         proposal.groupId ? `Of ${name(proposal.groupId)}` : '',
         proposal.derivedFromId ? `Made from ${name(proposal.derivedFromId)}` : '',

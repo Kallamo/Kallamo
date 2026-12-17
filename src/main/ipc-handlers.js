@@ -4619,7 +4619,11 @@ ipcMain.handle('resolve-roleplay-inventory-change', async (event, { workspaceId,
 
 ipcMain.handle('resolve-roleplay-entity-change', async (event, { workspaceId, changeId, decision, classification } = {}) => {
   try {
-    const change = getNarrativeEntitySystem().resolveChange(workspaceId, changeId, decision, classification);
+    const system = getNarrativeEntitySystem();
+    const pending = system.listChanges(workspaceId).find(item => item.id === changeId);
+    const merge = decision === 'approved' && pending?.status === 'pending' && pending.identityUpdate?.mergeIntoId;
+    if (merge) entitiesStore.mergeEntity(pending.identityUpdate.entityId, merge);
+    const change = system.resolveChange(workspaceId, changeId, decision, classification);
     if (decision === 'approved' && change.status === 'applied' && change.createdEntity) {
       getRoleplaySystem().placeApprovedEntity(workspaceId, { entityId: change.entityId, presence: change.proposal?.scenePresence, provenanceId: change.provenanceId });
     }

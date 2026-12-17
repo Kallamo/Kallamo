@@ -287,6 +287,65 @@ describe('Narrative entity identity', () => {
     return (db.prepare('SELECT status FROM entities WHERE id = ?').get(entityId) as { status: string } | undefined)?.status;
   }
 
+  describe('a name that may be someone already known', () => {
+    const insert = (id: string, name: string, status = 'confirmed', type = 'Characters') => db.prepare(`
+      INSERT INTO entities VALUES (?, 'workspace-one', ?, ?, '[]', '', NULL, '{}', ?, 1, 1)
+    `).run(id, type, name, status);
+    const count = () => (db.prepare('SELECT COUNT(*) AS count FROM entities').get() as { count: number }).count;
+
+    test('a short name inside one known name waits for the user instead of becoming a second sheet', () => {
+      insert('selka', 'Selka Venn');
+      const change = system.resolveOrPropose('workspace-one', 'message-one', entityProposal({ referenceId: 'new:selka', name: 'Selka' }));
+
+      expect(change).toMatchObject({ status: 'pending', entityId: null, createdEntity: false });
+      expect(change.proposal.reason).toContain('Selka Venn');
+      expect(count()).toBe(1);
+    });
+
+    test('the same name waiting for review in Worldbuild is not created again', () => {
+      insert('selka', 'Selka Venn', 'proposed');
+      const change = system.resolveOrPropose('workspace-one', 'message-one', entityProposal({ referenceId: 'new:selka', name: 'Selka Venn' }));
+
+      expect(change).toMatchObject({ status: 'pending', entityId: null });
+      expect(count()).toBe(1);
+    });
+
+    test('a name inside a known name of another kind is created as usual', () => {
+      insert('manor', 'Venn Manor', 'confirmed', 'Locations');
+      const change = system.resolveOrPropose('workspace-one', 'message-one', entityProposal({ referenceId: 'new:venn', name: 'Venn' }));
+
+      expect(change).toMatchObject({ status: 'applied', createdEntity: true });
+    });
+
+    test('the name of a provisional entity in the story links to it, and goes with it when it is rejected', () => {
+      const policy = { ...DEFAULT_ENTITY_CREATION_POLICY, named: 'review' as const };
+      const lantern = (referenceId: string) => entityProposal({ referenceId, name: 'Storm Lantern', type: 'Items', itemNature: 'unique' } as never);
+      const first = system.resolveOrPropose('workspace-one', 'message-one', lantern('new:lantern'), { policy });
+      const again = system.resolveOrPropose('workspace-one', 'message-two', lantern('new:lantern-again'), { policy });
+
+      expect(again).toMatchObject({ status: 'applied', entityId: first.entityId, createdEntity: false });
+      expect(count()).toBe(1);
+      system.resolveChange('workspace-one', first.id, 'rejected');
+      expect(system.listChanges('workspace-one').find(change => change.id === again.id)?.status).toBe('rejected');
+    });
+
+    test('someone unnamed revealed as a known person becomes a merge to approve, never a rename', () => {
+      insert('selka', 'Selka Venn');
+      insert('hooded', 'The hooded stranger');
+      const change = system.resolveIdentityUpdate('workspace-one', 'message-one', {
+        referenceId: 'id:hooded', entityId: 'hooded', canonicalName: 'Selka Venn', excerpt: 'It was Selka all along.', confidence: 0.98, identityEstablished: true
+      }, 'automatic')!;
+
+      expect(change).toMatchObject({ status: 'pending', entityId: 'hooded' });
+      expect(change.identityUpdate?.mergeIntoId).toBe('selka');
+      expect(db.prepare("SELECT canonicalName FROM entities WHERE id = 'hooded'").get()).toEqual({ canonicalName: 'The hooded stranger' });
+      expect(() => system.resolveChange('workspace-one', change.id, 'approved')).toThrow();
+
+      db.prepare("DELETE FROM entities WHERE id = 'hooded'").run();
+      expect(system.resolveChange('workspace-one', change.id, 'approved')).toMatchObject({ status: 'applied', entityId: 'selka' });
+    });
+  });
+
   function entityProposal(overrides: Partial<Parameters<NarrativeEntitySystem['resolveOrPropose']>[2]> = {}) {
     return {
       referenceId: 'new:actor',
