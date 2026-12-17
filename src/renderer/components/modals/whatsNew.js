@@ -131,6 +131,7 @@ export const RELEASES = [
         'Update entities and the Tagger stop at the first connection failure instead of waiting on every sheet or passage.',
         'Update memory in the Writing Desk stays visible across chapters and views and tells you when it ends.',
         'In the Writing Desk, new lines and accepted AI text keep the font around them.',
+        'In the Writing Desk, Find keeps up with your edits, so the next match lands on the right words.',
         'A roleplay turn whose story update comes back empty can be retried instead of being recorded with no changes.',
         'Requests to a local model no longer come back empty because reasoning did not fit the context window.',
         'Reasoning that only closes its tag shows as reasoning, not as the reply.',

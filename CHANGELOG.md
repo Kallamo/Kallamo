@@ -18,6 +18,7 @@ All notable changes to Kallamo are documented in this file. Version numbers refl
 - The Tagger stops calling the model once the connection is lost and leaves the remaining passages for the next run.
 - In the Writing Desk, Update memory stays visible when you switch chapters or views, names the step it is on, and tells you when it ends. A chapter cannot be updated twice at once.
 - In the Writing Desk, an empty line keeps the font and size of the text before it, and accepted AI text takes the font of the text it replaces or follows.
+- In the Writing Desk, Find keeps up with what you edit while it is open. After deleting or typing text, the next match lands on the right words and the count updates.
 - A roleplay turn whose story update comes back empty fails so it can be retried, instead of being recorded with no changes.
 - With a local model of known context size, the room set aside for reasoning fits inside the window, so requests no longer come back empty.
 - Reasoning that ends with a closing tag it never opened, as some chat templates make models write, shows as reasoning instead of as the reply, and stays out of history and memory.
