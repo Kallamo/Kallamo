@@ -44,6 +44,54 @@ export const PersistSelection = Extension.create({
   },
 });
 
+// The font and size of the first text in [from, to], or else of the text before it (after it at the top).
+export function textStyleAt(doc, from, to = from) {
+  let found;
+  const first = (n) => { if (found === undefined && n.isText) found = n; return found === undefined; };
+  if (to > from) doc.nodesBetween(from, to, first);
+  if (found === undefined && from > 0) doc.nodesBetween(0, from, n => { if (n.isText) found = n; });
+  if (found === undefined) doc.nodesBetween(from, doc.content.size, first);
+  return (found && doc.type.schema.marks.textStyle.isInSet(found.marks)) || null;
+}
+
+// Headings size themselves, so only the font carries into one.
+const styleInBlock = (style, block) => (block.type.name === 'heading' && style.attrs.fontSize
+  ? style.type.create({ ...style.attrs, fontSize: null }) : style);
+
+// Text written by the steps from `firstStep` on, without a font of its own, takes `style`.
+export function fillTextStyle(tr, firstStep, style) {
+  if (!style) return;
+  tr.mapping.maps.slice(firstStep).forEach((map, i) => {
+    const later = tr.mapping.slice(firstStep + i + 1);
+    map.forEach((_a, _b, start, end) => {
+      const from = later.map(start, -1);
+      const to = later.map(end, 1);
+      tr.doc.nodesBetween(from, to, (node, pos, parent) => {
+        if (node.isText && !style.type.isInSet(node.marks)) {
+          tr.addMark(Math.max(pos, from), Math.min(pos + node.nodeSize, to), styleInBlock(style, parent));
+        }
+      });
+    });
+  });
+}
+
+// An empty line has no text to hold the font, so ProseMirror drops it as soon as the cursor
+// leaves; whenever the cursor lands on one, it takes the font of the text before it.
+export const CarryTextStyle = Extension.create({
+  name: 'carryTextStyle',
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      appendTransaction(trs, _old, state) {
+        if (state.storedMarks || !trs.some(tr => tr.selectionSet || tr.docChanged)) return null;
+        const { $cursor } = state.selection;
+        if (!$cursor || !$cursor.parent.isTextblock || $cursor.parent.content.size) return null;
+        const style = textStyleAt(state.doc, $cursor.pos);
+        return style ? state.tr.setStoredMarks([styleInBlock(style, $cursor.parent)]) : null;
+      },
+    })];
+  },
+});
+
 // Line height and paragraph spacing as block-level attributes on paragraphs/headings.
 // (The text-style LineHeight applies to inline spans, which doesn't space whole lines.)
 const BLOCK_TYPES = ['paragraph', 'heading'];
@@ -294,7 +342,7 @@ const SmartDashes = Extension.create({
 // Input rules only, so omitted from the import schema. Typography's own `--` rule is off for SmartDashes.
 export function getEditorExtensions({ smartTypography = true } = {}) {
   const base = [
-    ...writingExtensions, PersistSelection, SuggestionDecorations, SearchHighlight,
+    ...writingExtensions, PersistSelection, CarryTextStyle, SuggestionDecorations, SearchHighlight,
     // Models handle Markdown far more reliably than HTML; html:true passes the table fallback.
     Markdown.configure({ html: true, tightLists: true, transformPastedText: false, transformCopiedText: false }),
   ];

@@ -33,7 +33,7 @@ import { openConfigurationSection } from '../features/configuration/open-section
 import {
   getEditorExtensions, estimatePagesFromWords,
   suggestionKey, buildSuggestionDecorations, suggestionWordDelta,
-  selectionHasTable, sliceToMarkdown, proposalToHtml,
+  selectionHasTable, sliceToMarkdown, proposalToHtml, textStyleAt, fillTextStyle,
 } from './writingExtensions';
 
 export const PAPER_THEMES = [
@@ -1152,11 +1152,16 @@ export default function WritingEditor({
     // proposedText is Markdown (or HTML for the table fallback); insertContentAt parses
     // it, so the proposal lands with its formatting (bold/italic/headings/lists) intact.
     const content = pending.proposedText || '';
-    if (pending.channel === 'insertion') {
-      editor.chain().focus().insertContentAt(pending.toPos, content).run();
-    } else {
-      editor.chain().focus().insertContentAt({ from: pending.fromPos, to: pending.toPos }, content).run();
-    }
+    const from = pending.channel === 'insertion' ? pending.toPos : pending.fromPos;
+    const to = pending.toPos;
+    // Markdown carries no font, so the proposal takes the one of the text it replaces or follows.
+    const style = textStyleAt(editor.state.doc, from, to);
+    let firstStep = 0;
+    editor.chain().focus()
+      .command(({ tr }) => { firstStep = tr.steps.length; return true; })
+      .insertContentAt(from === to ? to : { from, to }, content)
+      .command(({ tr }) => { fillTextStyle(tr, firstStep, style); return true; })
+      .run();
     electronAPI.saveDocumentContent(doc.id, JSON.stringify(editor.getJSON()));
     await electronAPI.resolvePendingSuggestion(pending.id);
     onResolved?.(doc.id);
