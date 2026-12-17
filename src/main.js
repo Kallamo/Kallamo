@@ -57,6 +57,7 @@ app.on('second-instance', () => {
 });
 
 require('./main/perf-monitor').install();
+require('./main/hang-log').install();
 const splash = require('./main/splash');
 const updater = require('./main/updater');
 
