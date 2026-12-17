@@ -76,6 +76,26 @@ export default function WritingFindReplace({ editor, locked, onClose }) {
 
   useEffect(() => { refresh(0); }, [query, caseSensitive, refresh]);
 
+  // Matches are doc positions, so any edit outdates them: recount after each one without scrolling or moving the cursor.
+  const live = useRef({ matches, current });
+  live.current = { matches, current };
+  useEffect(() => {
+    if (!editor) return undefined;
+    const onTransaction = ({ transaction }) => {
+      if (!transaction.docChanged) return;
+      const { matches: before, current: was } = live.current;
+      const list = collectSearchMatches(editor.state.doc, query, caseSensitive);
+      const anchor = before[was] ? transaction.mapping.map(before[was].from, 1) : 0;
+      const next = list.findIndex(m => m.from >= anchor);
+      const idx = next === -1 ? 0 : next;
+      setMatches(list);
+      setCurrent(idx);
+      paint(list, idx);
+    };
+    editor.on('transaction', onTransaction);
+    return () => { editor.off('transaction', onTransaction); };
+  }, [editor, query, caseSensitive, paint]);
+
   // Clear highlights when the panel unmounts.
   useEffect(() => () => { editor?.view?.dispatch(editor.state.tr.setMeta(searchKey, null)); }, [editor]);
 
