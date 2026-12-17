@@ -19,6 +19,7 @@ const CALL_REASONS = {
 };
 
 const SOURCES = {
+  world: 'Worldbuild',
   profile: 'Profile knowledge',
   workspace: 'Workspace files',
   memory: 'Memory',

@@ -73,9 +73,10 @@ const SECTIONS = {
     memory: '--- WORKSPACE MEMORY ---',
     chapters: '--- OTHER CHAPTERS ---',
     chapter: '--- CURRENT CHAPTER (DISTANT PARTS) ---',
-    story: '--- STORY CANON (do not contradict) ---'
+    story: '--- STORY CANON (do not contradict) ---',
+    world: '--- WORLDBUILD (do not contradict) ---'
 };
-const SECTION_ORDER = [SECTIONS.story, SECTIONS.profile, SECTIONS.workspace, SECTIONS.memory, SECTIONS.chapters, SECTIONS.chapter];
+const SECTION_ORDER = [SECTIONS.world, SECTIONS.story, SECTIONS.profile, SECTIONS.workspace, SECTIONS.memory, SECTIONS.chapters, SECTIONS.chapter];
 
 function makeFence() {
     const suffix = crypto.randomBytes(4).toString('hex');
@@ -161,13 +162,24 @@ function loadDirectives(workspaceId) {
 }
 
 // Query = selection + intermediate prompt. Results are budget items, fitted by score.
-async function gatherRag({ profileId, workspaceId, currentDocId, retrievalQuery, queryVector, threshold, readsArchiveOf = () => true }) {
+async function gatherRag({ profileId, workspaceId, currentDocId, retrievalQuery, queryVector, threshold, focusText = '', aroundText = '', readsArchiveOf = () => true }) {
     const items = [];
     const add = (section, results) => {
         for (const r of results || []) {
             if (r && r.text) items.push({ section, text: r.text, tier: 1, score: Number(r.fusionScore ?? r.score) || 0 });
         }
     };
+    try {
+        // Sheets of what the span names come before any search result; a long one is cut, not dropped.
+        const { namedSheets } = require('../../dist-main/main/features/narrative/retrieval/named-sheets');
+        for (const entry of namedSheets(db, workspaceId, { focus: focusText, around: aroundText })) {
+            items.push(entry.tier === 'sheet'
+                ? { section: SECTIONS.world, text: entry.text, tier: 0, score: 1, truncatable: true }
+                : { section: SECTIONS.world, text: entry.text, tier: 1, score: 1 });
+        }
+    } catch (e) {
+        console.warn('[Writing Desk] Worldbuild entries unavailable:', e.message);
+    }
     try {
         add(SECTIONS.profile, await executeHybridSearch(retrievalQuery, profileId, 'profile_kb', threshold, 5));
     } catch (e) { }
@@ -295,7 +307,8 @@ async function runWritingDeskInvocation({
     const chapterTokens = countTokens(contextText);
 
     const ragItems = await gatherRag({
-        profileId: profile.id, workspaceId, currentDocId: documentId, retrievalQuery, queryVector, threshold, readsArchiveOf
+        profileId: profile.id, workspaceId, currentDocId: documentId, retrievalQuery, queryVector, threshold, readsArchiveOf,
+        focusText: `${markedSpan}\n${intermediatePrompt || ''}`, aroundText: contextText
     });
     for (const chunk of farChunks) {
         ragItems.push({ section: SECTIONS.chapter, text: chunk.text, tier: 0, score: Number(chunk.fusionScore ?? chunk.score) || 0 });

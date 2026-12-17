@@ -87,7 +87,7 @@ function followNamed(found: DraftItem[], names: NameIndex, view: WorldbuildView,
   return followed;
 }
 
-function loadEntities(db: Database.Database, workspaceId: string): Array<EntityRow & { aliases: string[] }> {
+export function loadEntities(db: Database.Database, workspaceId: string): Array<EntityRow & { aliases: string[] }> {
   return (db.prepare(`
     SELECT id, type, canonicalName, aliases, lore, data, status FROM entities WHERE workspaceId = ? AND status != 'proposed'
   `).all(workspaceId) as Array<EntityRow & { aliases: string | null }>).map(row => {
