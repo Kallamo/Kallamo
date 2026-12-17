@@ -47,6 +47,15 @@
   !insertmacro MUI_PAGE_WELCOME
 !macroend
 
+; A copy blocked by a file in use can end without error and leave only the uninstaller, and an
+; update runs silently, so the check has no /SD: silent mode still shows a box without a default.
+!macro customInstall
+  ${ifNot} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    DetailPrint "Kallamo's files were not copied into $INSTDIR."
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Kallamo could not finish installing: its files were not copied into $INSTDIR. Another program may have been using them.$\r$\n$\r$\nYour stories and settings are safe. Close Kallamo if it is open and run the installer from kallamo.com again."
+  ${endIf}
+!macroend
+
 ; Uninstalling keeps the user's data unless they tick the box on the first page.
 ; An update runs the old uninstaller silently with --updated, which shows no page and keeps everything.
 !ifdef BUILD_UNINSTALLER
