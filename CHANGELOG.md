@@ -2,6 +2,34 @@
 
 All notable changes to Kallamo are documented in this file. Version numbers reflect the change for the people using Kallamo. From 2.0.0, a major release brings a feature that changes what Kallamo is, a minor release adds something new to learn, such as a mode, a panel or a workflow, and a patch release fixes and improves what you already use, including small additions like an extra option or action. Before 2.0.0, minor releases were named milestones.
 
+## [2.0.2] - 2026-12-17
+
+### Added
+- The Writing Desk sends the Worldbuild sheets of the characters, places and things named in the passage and in your instruction, and a short card for those named only in the text around it. Diagnostics list Worldbuild as a source.
+- About lists the people who contributed to Kallamo, with their GitHub profile and their merged pull requests.
+- When Kallamo freezes or one of its processes ends unexpectedly, the log records it, with what was running and how long it lasted.
+
+### Changed
+- The roleplay narrator reads the whole sheet of the scene's location instead of its first sentence. In a room it also reads the place around it, with its layout and the other rooms, and anywhere else it gets the names of the places nearby.
+- The Library button stays in the top bar on every screen, the start screen included. While Settings is open, its button is the one lit.
+
+### Fixed
+- Update entities stops at the first connection failure, leaves the remaining sheets for the next run and says why, instead of waiting out the full timeout on every sheet.
+- The Tagger stops calling the model once the connection is lost and leaves the remaining passages for the next run.
+- In the Writing Desk, Update memory stays visible when you switch chapters or views, names the step it is on, and tells you when it ends. A chapter cannot be updated twice at once.
+- In the Writing Desk, an empty line keeps the font and size of the text before it, and accepted AI text takes the font of the text it replaces or follows.
+- A roleplay turn whose story update comes back empty fails so it can be retried, instead of being recorded with no changes.
+- With a local model of known context size, the room set aside for reasoning fits inside the window, so requests no longer come back empty.
+- Reasoning that ends with a closing tag it never opened, as some chat templates make models write, shows as reasoning instead of as the reply, and stays out of history and memory.
+- Scene plan lines the model writes without their tag no longer show in the reply, while it streams or after.
+- A short name that belongs to one known character or place is linked to it instead of becoming a new sheet.
+- A name that may be someone already in your world goes to review with the possible match instead of creating a sheet. When someone unnamed turns out to be a person your world has, approving the change merges the two sheets.
+- The Tagger accepts a quote that leaves out or adds the passage's markdown.
+- Starting a new story keeps what an import or Create with AI filled in on your sheets. Only what the story changed is taken back.
+- Editing an earlier message or regenerating a reply no longer brings summaries of the turns it takes back into the search.
+- Create with AI and Update entities no longer fail with "Entity ... does not exist" on a sheet the story had not met yet. Contributed by Allen Smith ([@lotaris-xx](https://github.com/lotaris-xx)) in [#10](https://github.com/Kallamo/Kallamo/pull/10).
+- On Windows, if an update leaves the install folder without the app, the installer says so and tells you to run it again, instead of finishing silently.
+
 ## [2.0.1] - 2026-12-09
 
 ### Added
