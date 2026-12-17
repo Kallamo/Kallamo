@@ -5,7 +5,7 @@ import { Logotype } from '../logo';
 
 const BAR_BUTTON = 'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-tint/10 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 cursor-pointer';
 
-export default function TitleBar({ onOpenSettings, onPreloadSettings, showLibrary, libraryActive, onOpenLibrary }) {
+export default function TitleBar({ onOpenSettings, onPreloadSettings, settingsActive, libraryActive, onOpenLibrary }) {
   const { electronAPI, setCurrentView, updateStatus, updateVersion, updateOutdatedUrl, updatePlatform, whatsNewState, openWhatsNew } = useApp();
   // Only systems that cannot update on their own get this; it stays until Kallamo runs the new version.
   const manualUpdate = updateStatus === 'outdated' && updateOutdatedUrl && updateVersion;
@@ -60,7 +60,7 @@ export default function TitleBar({ onOpenSettings, onPreloadSettings, showLibrar
             <span className="hidden max-[900px]:inline max-[640px]:hidden">{updateVersion} available</span>
           </a>
         )}
-        {showLibrary && onOpenLibrary && (
+        {onOpenLibrary && (
           <button
             type="button"
             data-tour="titlebar-library"
@@ -80,9 +80,10 @@ export default function TitleBar({ onOpenSettings, onPreloadSettings, showLibrar
               onClick={onOpenSettings}
               onMouseEnter={onPreloadSettings}
               onFocus={onPreloadSettings}
-              className={`${BAR_BUTTON} text-text-secondary`}
+              aria-pressed={settingsActive || undefined}
+              className={`${BAR_BUTTON} ${settingsActive ? 'bg-tint/[0.06] text-text-primary' : 'text-text-secondary'}`}
             >
-              <Settings aria-hidden="true" className="h-3.5 w-3.5" />
+              <Settings aria-hidden="true" className={`h-3.5 w-3.5 ${settingsActive ? 'text-accent' : ''}`} />
               Settings
             </button>
             <span aria-hidden="true" className="mx-1.5 h-4 w-px bg-tint/10" />

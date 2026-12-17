@@ -463,8 +463,9 @@ function MainLayout() {
       <TitleBar
         onOpenSettings={() => setShowSettingsModal(true)}
         onPreloadSettings={() => SettingsModal.preload()}
-        showLibrary={currentView === 'chat' || workspaceUnderLibrary}
-        libraryActive={currentView === 'library'}
+        // Settings covers the view it opens over, so it is the one lit while open.
+        libraryActive={currentView === 'library' && !settingsOpen}
+        settingsActive={settingsOpen}
         onOpenLibrary={handleOpenLibrary}
       />
 
