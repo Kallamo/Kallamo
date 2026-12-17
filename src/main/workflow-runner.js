@@ -3,7 +3,7 @@ const entitiesStore = require('./entities');
 const inWorldTexts = require('./features/worldbuild/in-world-texts');
 const { sendApiRequest, sendAgentRequest, isConnectionFailure, nativeToolSupport, getReservedOutputTokens, resolvePayloadLimit, createPromptVariableResolver } = require('./features/llm/llm.service');
 const { sendApiRequestStream } = require('./features/llm/llm.stream');
-const { applyGenerationHistory, resolveWorkspaceGenerationTarget } = require('./features/chat/generation-target');
+const { applyGenerationHistory, resolveWorkspaceGenerationTarget, rewoundMessageIds, withoutRewoundSummaries } = require('./features/chat/generation-target');
 const { selectActiveMessages, selectArchivableMessages, coveredMessageIds, parseMemoryBlocks } = require('./features/chat/archive-coverage');
 const { syncSummarizedIndex, setMessagesExcluded, readMemoryBlocks } = require('./features/chat/archive-store');
 const { replaceMixedSummary } = require('./features/chat/mixed-summary');
@@ -693,6 +693,8 @@ async function runWorkflow({ chatId, thread: requestedThread, messageContent, ta
         // The debug record is not read here: on older messages it can be very large.
         const persistedMessages = db.prepare('SELECT id, role, content, attachedFiles, excluded, createdAt FROM messages WHERE chatId = ? AND thread = ? ORDER BY createdAt ASC, id ASC').all(chatId, thread);
         const messages = applyGenerationHistory(persistedMessages, { historyEdit, regenerateMessageId });
+        const rewound = rewoundMessageIds(persistedMessages, { historyEdit, regenerateMessageId });
+        if (rewound.size && chat) chat.memoryBlocks = JSON.stringify(withoutRewoundSummaries(chat.memoryBlocks, rewound));
         // Live history is whatever no summary covers and the user has not muted,
         // so a gap left by a deleted summary comes back on its own.
         const activeMessages = selectActiveMessages(messages, threadSummaryBlocks(parseMemoryBlocks(workspaceRow?.memoryBlocks), thread));
@@ -1128,6 +1130,7 @@ async function runWorkflow({ chatId, thread: requestedThread, messageContent, ta
                 }
 
                 const agenticResult = await executeAgenticRagLoop(profile, chatId, currentInput, ragChatHistory, webContents, includeChatContext, retrievalPlanner.executor, currentRun, {
+                    memoryBlocks: chat?.memoryBlocks,
                     retrievalBudget,
                     userRequest: messageContent,
                     knownEntities: plannerGate.entities,
@@ -2754,6 +2757,7 @@ async function assembleTurnContext({ chatId, chat, profile, request, lastReply, 
             if (!question) continue;
             try {
                 const result = await executeAgenticRagLoop(profile, chatId, question, [], webContents, includeChatContext, plannerExecutor, run, {
+                    memoryBlocks: chat?.memoryBlocks,
                     retrievalBudget: Math.floor(ceiling / 3),
                     userRequest: question,
                     skipSeed: true,
@@ -8736,7 +8740,9 @@ function readEntireKbFile(ownerId, fileName) {
 
 async function executeAgenticRagLoop(profile, chatId, currentInput, chatHistory = [], webContents = null, includeChatContext = true, executor = profile, run = null, options = {}) {
     console.log(`[Agentic RAG] Starting autonomous retrieval loop for: ${profile.name}`);
-    const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
+    // The run's own memory blocks, already narrowed to its conversation and edit point.
+    const row = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
+    const chat = row && options.memoryBlocks != null ? { ...row, memoryBlocks: options.memoryBlocks } : row;
     const experienceMode = db.prepare('SELECT mode FROM workspace_experience_modes WHERE workspace_id = ?').get(chatId)?.mode;
     const isRoleplay = experienceMode === 'roleplay';
     let epistemicTools = null;

@@ -1,3 +1,5 @@
+const { coveredMessageIds, parseMemoryBlocks } = require('./archive-coverage');
+
 function parseIdList(value) {
   if (Array.isArray(value)) return value.filter(Boolean);
   if (!value) return [];
@@ -81,9 +83,25 @@ function applyGenerationHistory(messages, { historyEdit = null, regenerateMessag
   return messages;
 }
 
+// The messages an edit or a regeneration takes back, the edited one included: its old text is gone too.
+function rewoundMessageIds(messages, { historyEdit = null, regenerateMessageId = null } = {}) {
+  const targetId = historyEdit?.messageId || regenerateMessageId;
+  const index = targetId ? (messages || []).findIndex(message => message.id === targetId) : -1;
+  return new Set(index < 0 ? [] : messages.slice(index).map(message => message.id));
+}
+
+// A summary of a taken-back message would bring it into the search; notes have no place in time and stay.
+function withoutRewoundSummaries(memoryBlocks, rewound) {
+  const blocks = parseMemoryBlocks(memoryBlocks);
+  if (!rewound?.size) return blocks;
+  return blocks.filter(block => ![...coveredMessageIds([block])].some(id => rewound.has(id)));
+}
+
 module.exports = {
   applyGenerationHistory,
   GenerationTargetError,
   parseIdList,
-  resolveWorkspaceGenerationTarget
+  resolveWorkspaceGenerationTarget,
+  rewoundMessageIds,
+  withoutRewoundSummaries
 };

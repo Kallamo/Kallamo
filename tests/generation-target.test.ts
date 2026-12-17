@@ -13,7 +13,9 @@ const require = createRequire(import.meta.url);
 const {
   applyGenerationHistory,
   GenerationTargetError,
-  resolveWorkspaceGenerationTarget
+  resolveWorkspaceGenerationTarget,
+  rewoundMessageIds,
+  withoutRewoundSummaries
 } = require('../src/main/features/chat/generation-target');
 
 type ChatRow = {
@@ -181,6 +183,23 @@ describe('generation submission and temporary history', () => {
       { id: 'user-1', role: 'user', content: 'Original prompt' }
     ]);
     expect(messages[1].content).toBe('Original response');
+  });
+
+  test('an edit takes back the edited message and everything after it, and the summaries of them', () => {
+    const story = ['u1', 'a1', 'u2', 'a2', 'u3', 'a3'].map(id => ({ id, role: id.startsWith('u') ? 'user' : 'ai', content: id }));
+    expect([...rewoundMessageIds(story, { historyEdit: createHistoryEdit('u2', 'Edited') })]).toEqual(['u2', 'a2', 'u3', 'a3']);
+    expect([...rewoundMessageIds(story, { regenerateMessageId: 'a3' })]).toEqual(['a3']);
+    expect(rewoundMessageIds(story, {}).size).toBe(0);
+
+    const rewound = rewoundMessageIds(story, { historyEdit: createHistoryEdit('u2', 'Edited') });
+    const blocks = [
+      { id: 'before', type: 'summarized', messages: ['u1', 'a1'] },
+      { id: 'across', type: 'summarized', messages: [{ id: 'a1' }, { id: 'u2' }] },
+      { id: 'after', type: 'summarized', messages: ['u3', 'a3'] },
+      { id: 'note', type: 'manual', title: 'Note' }
+    ];
+    expect(withoutRewoundSummaries(JSON.stringify(blocks), rewound).map((block: { id: string }) => block.id)).toEqual(['before', 'note']);
+    expect(withoutRewoundSummaries(blocks, new Set())).toHaveLength(4);
   });
 
   test('exposes retry controls only for resumable provider errors', () => {
