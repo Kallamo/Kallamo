@@ -27,6 +27,13 @@ describe('extracting the scene plan', () => {
     expect(extractScenePlan(`<scene_plan>one</scene_plan>Rain.\n<scene_plan>two</scene_plan>\nMore rain.`)).toEqual({ plan: 'one', text: 'Rain.\nMore rain.' });
   });
 
+  test('takes plan lines written without the tag out of the reply and into the plan', () => {
+    const line = 'Mary | knows: the key is hers | notices: Rue shaking | wants: calm | does: hands it over';
+    expect(extractScenePlan(`Rain falls.\n\n${line}\n\nMary sighs.`)).toEqual({ plan: line, text: 'Rain falls.\n\nMary sighs.' });
+    expect(extractScenePlan(`<scene_plan>${PLAN}</scene_plan>\nRain.\n- ${line}\nMore rain.`)).toEqual({ plan: `${PLAN}\n- ${line}`, text: 'Rain.\nMore rain.' });
+    expect(extractScenePlan('The sign read Open | Closed | Gone.')).toEqual({ plan: '', text: 'The sign read Open | Closed | Gone.' });
+  });
+
   test('an unclosed plan never leaks into the reply', () => {
     expect(extractScenePlan(`<scene_plan>${PLAN}`)).toEqual({ plan: PLAN, text: '' });
   });
@@ -42,10 +49,22 @@ describe('filtering the plan out of a stream', () => {
     expect(run(['<sce', 'ne_plan>', PLAN.slice(0, 20), PLAN.slice(20), '</scene', '_plan>', '\n\n', 'Bram ', 'frowns.'])).toBe('Bram frowns.');
   });
 
-  test('streams a reply without a plan as it arrives', () => {
+  test('streams narration once a line can no longer be a plan line', () => {
     const filter = createScenePlanStreamFilter();
-    expect(filter.push('Rain')).toBe('Rain');
-    expect(filter.push(' falls.')).toBe(' falls.');
+    expect(filter.push('“Rain,”')).toBe('“Rain,”');
+    expect(filter.push(' she says.')).toBe(' she says.');
+    expect(filter.push('\nRain')).toBe('\n');
+    expect(filter.push(' falls.\n')).toBe('Rain falls.\n');
+  });
+
+  test('drops plan lines written without the tag, anywhere in the reply', () => {
+    const line = `**Mary** | knows: the key is hers (told by Rue) | notices: Rue shaking | wants: calm | does: hands it over`;
+    expect(run(['Rain falls.\n\n', line.slice(0, 30), line.slice(30), '\n', 'Mary sighs.'])).toBe('Rain falls.\n\nMary sighs.');
+    expect(run(['- Rue | sabe: tudo | percebe: nada | quer: ir\n', 'Rue sorri.'])).toBe('Rue sorri.');
+  });
+
+  test('keeps a line with a bar that is not a plan line', () => {
+    expect(run(['The sign read Open | Closed | Gone.\n', 'Bram shrugs.'])).toBe('The sign read Open | Closed | Gone.\nBram shrugs.');
   });
 
   test('releases text that only looked like the start of a plan', () => {
