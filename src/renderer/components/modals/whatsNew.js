@@ -110,9 +110,39 @@ export const GLOBAL_WHATS_NEW = {
   ],
 };
 
+// An item is a line of text, or { text, credit: { handle, pull } } for a contributor's pull request.
 // Every release of the line, newest first. A patch's notes lead the window for someone who updated
 // to it; the rest fold by version under the overview.
 export const RELEASES = [
+  {
+    version: '2.0.2',
+    date: '2026-12-17',
+    sections: {
+      Added: [
+        'The Writing Desk sends the Worldbuild sheets of what the passage and your instruction name.',
+        'About lists the people who contributed to Kallamo.',
+        'When Kallamo freezes or a process ends unexpectedly, the log records it.',
+      ],
+      Changed: [
+        'The roleplay narrator reads the whole sheet of the scene\'s location, and in a room the place around it too.',
+        'The Library button stays in the top bar on every screen, and Settings lights while it is open.',
+      ],
+      Fixed: [
+        'Update entities and the Tagger stop at the first connection failure instead of waiting on every sheet or passage.',
+        'Update memory in the Writing Desk stays visible across chapters and views and tells you when it ends.',
+        'In the Writing Desk, new lines and accepted AI text keep the font around them.',
+        'A roleplay turn whose story update comes back empty can be retried instead of being recorded with no changes.',
+        'Requests to a local model no longer come back empty because reasoning did not fit the context window.',
+        'Reasoning that only closes its tag shows as reasoning, not as the reply.',
+        'Scene plan lines written without their tag no longer show in the reply.',
+        'A short name or a name that may be someone already known no longer creates a duplicate sheet, and a revealed identity can be merged into the sheet it belongs to.',
+        'Starting a new story keeps what an import or Create with AI filled in.',
+        'Editing an earlier message no longer brings summaries of the turns after it into the search.',
+        { text: 'Create with AI and Update entities no longer fail on a sheet the story had not met yet.', credit: { handle: 'lotaris-xx', pull: 10 } },
+        'On Windows, an update that leaves the app missing says so instead of finishing silently.',
+      ],
+    },
+  },
   {
     version: '2.0.1',
     date: '2026-12-09',
