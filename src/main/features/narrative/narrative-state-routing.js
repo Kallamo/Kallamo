@@ -114,11 +114,12 @@ const SIGNAL_PATTERNS = [
   },
 ];
 
+function stripDiacritics(value) {
+  return String(value || '').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+}
+
 function normalizeNarrativeText(value) {
-  return String(value || '')
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLocaleLowerCase();
+  return stripDiacritics(value).toLocaleLowerCase();
 }
 
 function parseAliases(value) {
@@ -131,11 +132,19 @@ function parseAliases(value) {
   }
 }
 
-function containsName(text, name) {
-  const normalizedName = normalizeNarrativeText(name).trim();
+function containsName(text, name, normalize = normalizeNarrativeText) {
+  const normalizedName = normalize(name).trim();
   if (normalizedName.length < 2) return false;
   const escaped = normalizedName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}(?=$|[^\\p{L}\\p{N}])`, 'u').test(text);
+}
+
+// A one-word name can also be a common word ("Threshold", "Hope"), so one with capitals only counts written as stored.
+function mentionsEntityName(text, foldedText, name) {
+  const trimmed = stripDiacritics(name).trim();
+  const isOneWord = !/\s/.test(trimmed);
+  if (!isOneWord || trimmed === trimmed.toLocaleLowerCase()) return containsName(foldedText, name);
+  return containsName(text, trimmed, stripDiacritics);
 }
 
 function findEvidence(text, pattern) {
@@ -149,14 +158,15 @@ function findEvidence(text, pattern) {
 
 function extractNarrativeSignals({ userMessage, narrativeResponse, entities = [] }) {
   const sourceText = `${String(userMessage || '')}\n${String(narrativeResponse || '')}`;
-  const normalizedText = normalizeNarrativeText(sourceText);
+  const plainText = stripDiacritics(sourceText);
+  const normalizedText = plainText.toLocaleLowerCase();
   const mentionedEntityIds = [];
   const mentionedItemIds = [];
   const mentionedActorIds = [];
 
   for (const entity of entities) {
     const names = [entity.canonicalName, ...parseAliases(entity.aliases)];
-    if (!names.some(name => containsName(normalizedText, name))) continue;
+    if (!names.some(name => mentionsEntityName(plainText, normalizedText, name))) continue;
     mentionedEntityIds.push(entity.id);
     if (entity.type === 'Items') mentionedItemIds.push(entity.id);
     if (entity.type === 'Characters' || entity.type === 'Creatures') mentionedActorIds.push(entity.id);
