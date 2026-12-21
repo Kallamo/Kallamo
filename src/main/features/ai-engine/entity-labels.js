@@ -46,9 +46,20 @@ function createEntityLabels(entities = []) {
     const prefixes = [...counts.keys()].sort((left, right) => right.length - left.length).map(escapeRegExp);
     const quotedLabel = prefixes.length ? new RegExp(`"(${prefixes.join('|')})(\\d+)"`, 'gi') : null;
     const bareLabel = prefixes.length ? new RegExp(`\\b(${prefixes.join('|')})(\\d+)\\b`, 'gi') : null;
-    const lookup = (prefix, number) => entityByLabel.get(`${prefix.toLowerCase()}${number}`);
+    // Labels cover the whole workspace, so a label the model guessed can name someone it never saw.
+    // Only labels that encode actually sent are read back.
+    const sent = new Set();
+    const lookup = (prefix, number) => {
+        const label = `${prefix.toLowerCase()}${number}`;
+        return sent.has(label) ? entityByLabel.get(label) : undefined;
+    };
 
-    const encode = text => String(text ?? '').replace(UUID, id => labelById.get(id.toLowerCase()) || id);
+    const encode = text => String(text ?? '').replace(UUID, id => {
+        const label = labelById.get(id.toLowerCase());
+        if (!label) return id;
+        sent.add(label);
+        return label;
+    });
 
     // A label standing alone as a JSON string is an ID and becomes the UUID again. One written
     // into prose ("character3 hands over the key") becomes the name, so stored text never holds a label.

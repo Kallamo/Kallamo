@@ -3481,9 +3481,16 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
             console.warn('[Narrative State] Ignored invalid identity update:', error.message);
         }
     }
-    for (const proposal of routedResult.newEntities) {
-        if (!shouldProcessNarrativeEntityProposal(proposal, roleplaySettings.defaultUpdatePolicy)) continue;
-        const change = narrativeEntities.resolveOrPropose(workspaceId, provenanceId, proposal, { sceneLocationId: scene?.locationId, policy: entityCreationFor(roleplaySettings) });
+    for (const rawProposal of routedResult.newEntities) {
+        if (!shouldProcessNarrativeEntityProposal(rawProposal, roleplaySettings.defaultUpdatePolicy)) continue;
+        const proposal = withNarrativeProposalKeys(rawProposal);
+        let change;
+        try {
+            change = narrativeEntities.resolveOrPropose(workspaceId, provenanceId, proposal, { sceneLocationId: scene?.locationId, policy: entityCreationFor(roleplaySettings) });
+        } catch (error) {
+            console.warn('[Narrative State] Ignored invalid new entity:', error.message);
+            continue;
+        }
         changes.push({ kind: 'entity', ...change });
         if (change.entityId) {
             referenceIds.set(proposal.referenceId, change.entityId);
@@ -5795,6 +5802,19 @@ function inferNarrativeEquipmentState(text, itemName) {
     const unequipIndex = lastPatternIndex(actionWindow, unequipPatterns);
     if (equipIndex < 0 && unequipIndex < 0) return null;
     return unequipIndex > equipIndex;
+}
+
+// Models borrow the stored field names: "id" for referenceId and "canonicalName" for name.
+// A UUID in "id" names a stored entity, so it is never taken as a local key.
+function withNarrativeProposalKeys(proposal) {
+    const text = value => (typeof value === 'string' ? value.trim() : '');
+    const id = text(proposal?.id);
+    const localId = id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : '';
+    return {
+        ...proposal,
+        referenceId: text(proposal?.referenceId) || localId,
+        name: text(proposal?.name) || text(proposal?.canonicalName)
+    };
 }
 
 function buildNarrativeScenePatch(currentScene, rawPatch, introductions, narrativeSignals = {}, { triageMarkedScene = false } = {}) {

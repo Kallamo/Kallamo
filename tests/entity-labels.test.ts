@@ -43,6 +43,7 @@ describe('entity labels', () => {
   });
 
   test('turn a reply back: IDs to UUIDs, labels written in prose to names', () => {
+    labels.encode(JSON.stringify([JASPER, ODRIS, RAVEN, LANTERN, KEY]));
     const reply = '{"presentIds":["character1","Character2"],"inventoryChanges":[{"itemId":"item1","toHolderId":"character2"}],"reason":"character1 gives item1 to character2 at location1.","quote":"creature1 watches"}';
     expect(JSON.parse(labels.decode(reply))).toEqual({
       presentIds: [JASPER, ODRIS],
@@ -55,6 +56,16 @@ describe('entity labels', () => {
   test('leave labels that were never issued, new references and UUIDs as they came', () => {
     const reply = `{"entityId":"character9","referenceId":"new:waiter","holderId":"${JASPER}","label":"character10 or item12"}`;
     expect(labels.decode(reply)).toBe(reply);
+  });
+
+  test('read back only the labels a request carried, so a guessed label names no one', () => {
+    const fresh = createEntityLabels([
+      { id: JASPER, type: 'Characters', canonicalName: 'Jasper' },
+      { id: ODRIS, type: 'Characters', canonicalName: 'Odris' }
+    ]);
+    fresh.encode(JSON.stringify({ presentIds: [JASPER] }));
+    const reply = '{"presentIds":["character1","character2"],"note":"character2 arrives"}';
+    expect(JSON.parse(fresh.decode(reply))).toEqual({ presentIds: [JASPER, 'character2'], note: 'character2 arrives' });
   });
 
   test('round-trip a value and list the labels a request uses', () => {
