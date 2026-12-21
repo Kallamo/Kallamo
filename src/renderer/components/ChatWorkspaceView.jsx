@@ -947,16 +947,20 @@ export default function ChatWorkspaceView() {
       highlights.delete('chat-find-current');
       return undefined;
     }
-    const all = [];
+    // Ranges go in one by one: spreading a full history of matches overflows the stack.
+    // A single character only marks the current match: painting every hit would rebuild hundreds of thousands of ranges per keystroke.
+    const all = new Highlight();
+    const paintAll = findQuery.length > 1;
     let current = null;
     container.querySelectorAll('[data-chat-message-id]').forEach(row => {
       const id = row.dataset.chatMessageId;
-      if (id === lastGeneratedMessageId) return;
+      const isTarget = findTarget?.messageId === id;
+      if (id === lastGeneratedMessageId || (!paintAll && !isTarget)) return;
       const ranges = [...row.querySelectorAll('.markdown-content')].flatMap(element => rangesIn(element, findQuery, findCaseSensitive));
-      all.push(...ranges);
-      if (findTarget?.messageId === id) current = ranges[findTarget.occurrence] || null;
+      if (paintAll) ranges.forEach(range => all.add(range));
+      if (isTarget) current = ranges[findTarget.occurrence] || null;
     });
-    highlights.set('chat-find', new Highlight(...all));
+    highlights.set('chat-find', all);
     if (current) highlights.set('chat-find-current', new Highlight(current));
     else highlights.delete('chat-find-current');
 
