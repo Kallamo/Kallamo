@@ -1,5 +1,6 @@
 const { BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
+const { splashScene } = require('../../dist-main/shared/season');
 
 const MIN_VISIBLE_MS = 1500;
 
@@ -38,7 +39,8 @@ function open() {
   });
   win.on('closed', () => { win = null; });
   win.webContents.on('did-finish-load', () => win?.webContents.send('splash-status', lastState));
-  win.loadFile(path.join(__dirname, '../splash/splash.html'));
+  const scene = splashScene();
+  win.loadFile(path.join(__dirname, '../splash', scene ? `seasonal/${scene}.html` : 'splash.html'));
   return new Promise(resolve => {
     win.once('ready-to-show', () => {
       win.show();

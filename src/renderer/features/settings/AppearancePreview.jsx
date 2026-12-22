@@ -2,6 +2,8 @@ import React from 'react';
 import { ArrowUp } from 'lucide-react';
 import { ProfileAvatar } from '../../components/modals/ProfileModal';
 import exampleBackground from '../../../assets/onboarding-bg.svg';
+import winterBackground from '../../../assets/seasonal/lighthouse-snow.svg';
+import Snow from '../seasonal/Snow';
 
 const CODE_THEMES = {
   'github-dark': { bg: '#0d1117', keyword: '#ff7b72', name: '#d2a8ff', string: '#a5d6ff', number: '#79c0ff', text: '#e6edf3' },
@@ -18,7 +20,7 @@ const SAMPLE = {
   place: 'the old lighthouse',
 };
 
-export default function AppearancePreview({ layout, fontClass, blur, codeTheme, lineNumbers }) {
+export default function AppearancePreview({ layout, fontClass, blur, codeTheme, lineNumbers, snowing = false }) {
   const sample = SAMPLE;
   const { image } = sample;
   const theme = CODE_THEMES[codeTheme] || CODE_THEMES['github-dark'];
@@ -28,9 +30,11 @@ export default function AppearancePreview({ layout, fontClass, blur, codeTheme, 
 
   return (
     <div className={fontClass}>
-      <div className="relative h-[18.5rem] overflow-hidden rounded-2xl border border-tint/10 shadow-[0_1.5rem_3rem_-1.5rem_color-mix(in_srgb,var(--theme-shade)_80%,transparent)]">
-        <img src={image.src} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: image.position }} />
+      {/* Its own surface: a partial repaint elsewhere in the window left a hard seam in the blurred bubbles. */}
+      <div className="relative h-[18.5rem] overflow-hidden [will-change:filter] rounded-2xl border border-tint/10 shadow-[0_1.5rem_3rem_-1.5rem_color-mix(in_srgb,var(--theme-shade)_80%,transparent)]">
+        <img src={snowing ? winterBackground : image.src} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: image.position }} />
         <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--theme-surface-canvas)_55%,transparent),color-mix(in_srgb,var(--theme-surface-canvas)_35%,transparent)_40%,color-mix(in_srgb,var(--theme-surface-canvas)_85%,transparent))]" />
+        {snowing && <Snow count={20} seed={41} dot={[0.8, 2.1]} opacity={[0.25, 0.7]} className="inset-x-0 bottom-16 top-0" />}
         <div className="relative flex h-full flex-col justify-end gap-3 p-3.5">
           {layout === 'document' ? (
             <>

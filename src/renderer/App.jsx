@@ -10,6 +10,7 @@ import {
   ProfileErrorModal,
   SettingsModal,
   WhatsNewModal,
+  NewYearLetter,
   WorkflowErrorModal,
   idlePreloadOrder
 } from './views';
@@ -339,6 +340,8 @@ function MainLayout() {
     whatsNewOpen,
     whatsNewState,
     closeWhatsNew,
+    newYearLetterOpen,
+    closeNewYearLetter,
     libraryOrigin,
     openLibrary
   } = useApp();
@@ -520,6 +523,7 @@ function MainLayout() {
         {whatsNewOpen && (
           <WhatsNewModal onClose={closeWhatsNew} version={whatsNewState.version} latest={whatsNewState.latest} focusLatest={whatsNewState.focusLatest} />
         )}
+        {newYearLetterOpen && !whatsNewOpen && <NewYearLetter onClose={closeNewYearLetter} />}
       </Suspense>
     </div>
   );

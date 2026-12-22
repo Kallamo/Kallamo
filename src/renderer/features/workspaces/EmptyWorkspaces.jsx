@@ -5,11 +5,14 @@ import { newWorkspaceId, workspaceRecord } from '../../components/modals/ChatMod
 import exampleCover from '../../../assets/onboarding-bg.svg';
 import ContourCover from './ContourCover';
 import { coverUrl } from './workspaceFormat';
+import winterExampleCover from '../../../assets/seasonal/lighthouse-snow.svg';
+import { useChristmas } from '../seasonal/useChristmas';
 
 // Only reached after every workspace was deleted: first launch always opens the sample story.
 // So it starts the next story right here, and offers the sample back.
 export default function EmptyWorkspaces({ onMoreOptions }) {
   const { writingProfiles, setWritingProfiles, setChats, handleCreateChat, showToast, electronAPI } = useApp();
+  const snowing = useChristmas().workspaces;
   const ready = writingProfiles.filter(profile => !profile.needsSetup);
 
   const [chatId] = useState(newWorkspaceId);
@@ -141,7 +144,7 @@ export default function EmptyWorkspaces({ onMoreOptions }) {
       </form>
 
       <section aria-labelledby="sample-story" className="relative min-h-[25rem] overflow-hidden rounded-[1.25rem] border border-border-subtle">
-        <img src={exampleCover} alt="" className="absolute inset-0 h-full w-full object-cover object-[center_30%]" />
+        <img src={snowing ? winterExampleCover : exampleCover} alt="" className="absolute inset-0 h-full w-full object-cover object-[center_30%]" />
         <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-scrim/97 from-30% via-scrim/60 via-[62%] to-scrim/5" />
         <div className="absolute inset-x-7 bottom-7 flex flex-col gap-2.5">
           <span className="text-xs font-semibold text-text-secondary">The sample story</span>

@@ -3,6 +3,8 @@ import { ArrowRight, BookOpen, Clock, MapPin, MessageSquare, Users } from 'lucid
 import { WorldbuildGlyph, WritingGlyph } from '../../components/ui/glyphs';
 import ContourCover from './ContourCover';
 import RoleplayChip from './RoleplayChip';
+import { HeroSnowfall } from '../seasonal/HeroSnow';
+import { useChristmas, winterCover } from '../seasonal/useChristmas';
 import { displayDescription, isExampleWorkspace, leadImage, plural, timeAgo } from './workspaceFormat';
 
 // The most recent workspace as a full-width banner: its cover, what it is, and a way straight back in.
@@ -12,6 +14,7 @@ export default function ContinueHero({ chat, onOpen, onBegin }) {
   const sceneImage = chat.experienceMode === 'roleplay' && Boolean(chat.roleplayScene?.background?.path);
   const image = failed >= 2 ? null : leadImage(chat, { skipScene: failed >= 1 });
   const stepDown = () => setFailed(level => (level === 0 && !sceneImage ? 2 : level + 1));
+  const snowing = useChristmas().workspaces;
   const roleplay = chat.experienceMode === 'roleplay';
   const scene = roleplay ? chat.roleplayScene : null;
   const example = isExampleWorkspace(chat);
@@ -27,14 +30,15 @@ export default function ContinueHero({ chat, onOpen, onBegin }) {
   return (
     <section className="relative h-[30rem] shrink-0 overflow-hidden">
       {image ? (
-        <img key={image.src} src={image.src} alt="" onError={stepDown} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: image.position }} />
+        <img key={image.src} src={(snowing && winterCover(chat, image.path)) || image.src} alt="" onError={stepDown} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: image.position }} />
       ) : (
         <ContourCover title={chat.title} />
       )}
       <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--theme-scrim)_94%,transparent)_0%,color-mix(in_srgb,var(--theme-scrim)_80%,transparent)_34%,color-mix(in_srgb,var(--theme-scrim)_30%,transparent)_66%,color-mix(in_srgb,var(--theme-scrim)_8%,transparent)_100%)]" />
       <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[8.75rem] bg-gradient-to-b from-scrim/70 to-transparent" />
       {/* The banner has no edge of its own: it fades into the page below. */}
-      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[11.25rem] bg-gradient-to-b from-transparent to-surface-canvas" />
+      <div aria-hidden="true" className={`absolute inset-x-0 bottom-0 h-[11.25rem] bg-gradient-to-b from-transparent ${snowing ? 'to-surface-canvas/55' : 'to-surface-canvas'}`} />
+      {snowing && <HeroSnowfall />}
 
       <div className="relative mx-auto flex h-full w-full max-w-[75rem] flex-col gap-4 px-8 pb-10 pt-24">
         <div className="flex items-center gap-2.5">

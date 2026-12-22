@@ -24,6 +24,8 @@ import { InvokeModal, CHANNEL_LABELS } from './WritingInvocation';
 import WritingFindReplace from './WritingFindReplace';
 import WritingDiagnostics from './WritingDiagnostics';
 import { useApp } from '../context/AppContext';
+import MarginSnow from '../features/seasonal/MarginSnow';
+import { useChristmas } from '../features/seasonal/useChristmas';
 import { deskHistoryNote } from '../features/configuration/desk-history';
 import { DecorationSet } from '@tiptap/pm/view';
 import { meta as entityTypeMeta, TYPE_ORDER } from '../features/worldbuild/worldbuildConfig';
@@ -1179,6 +1181,7 @@ export default function WritingEditor({
   const profileColor = (id) => profiles.find(p => p.id === id)?.color || null;
 
   const sheetStyle = sheetStyleFor(pageConfig);
+  const snowing = useChristmas().writing;
 
   const goal = doc.wordGoal || 0;
   const goalPct = goal > 0 ? Math.min(100, Math.round((counts.words / goal) * 100)) : 0;
@@ -1424,56 +1427,59 @@ export default function WritingEditor({
         />
       )}
 
-      <div data-writing-scroll-container className={`custom-scrollbar relative flex-1 px-4 py-7 ${inFlight ? 'overflow-hidden' : 'overflow-y-auto'}`}>
-        <div
-          className={`relative mx-auto rounded-xl shadow-[0_2rem_4rem_-1.5rem_color-mix(in_srgb,var(--theme-shade)_75%,transparent)] ring-1 ring-shade/30 ${locked ? 'wd-sheet-locked' : ''}`}
-          style={sheetStyle}
-          onMouseDown={placeCaretFromSheet}
-          onMouseMove={updateSheetCursor}
-        >
-          <EditorContent editor={editor} />
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {snowing && <MarginSnow column={sheetStyle.width} count={18} />}
+        <div data-writing-scroll-container className={`custom-scrollbar relative flex-1 px-4 py-7 ${inFlight ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+          <div
+            className={`relative mx-auto rounded-xl shadow-[0_2rem_4rem_-1.5rem_color-mix(in_srgb,var(--theme-shade)_75%,transparent)] ring-1 ring-shade/30 ${locked ? 'wd-sheet-locked' : ''}`}
+            style={sheetStyle}
+            onMouseDown={placeCaretFromSheet}
+            onMouseMove={updateSheetCursor}
+          >
+            <EditorContent editor={editor} />
 
-        </div>
-
-        {/* Floating review controls, pinned over the page. */}
-        {pending && pending.channel !== 'analysis' && (
-          <div className="pointer-events-none sticky bottom-4 z-20 mt-4 flex flex-col items-center gap-2">
-            {pending.status === 'flagged' && !stale && (
-              <div role="alert" className="pointer-events-auto flex max-w-md items-center gap-2 rounded-card border border-status-warning/30 bg-surface-panel/95 px-3.5 py-2.5 text-xs leading-relaxed text-status-warning shadow-overlay">
-                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                The reply was cut off or malformed. Read it closely before accepting.
-              </div>
-            )}
-            <div role="group" aria-label="Review suggestion" className="pointer-events-auto flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border-default bg-surface-panel/95 py-1 pl-3 pr-1 shadow-overlay">
-              {stale ? (
-                <>
-                  <CircleAlert className="h-4 w-4 text-status-danger" aria-hidden="true" />
-                  <span className="text-xs text-text-secondary">This passage changed, so the suggestion no longer fits.</span>
-                </>
-              ) : (
-                <>
-                  <SuggestionPendingGlyph className="h-4 w-4" style={{ color: profileColor(pending.profileId) || undefined }} />
-                  <span className="text-xs font-semibold text-text-primary">{profileName(pending.profileId)}</span>
-                  <span className="text-xs text-text-subtle">· {CHANNEL_LABELS[pending.channel] || pending.channel}</span>
-                  <span aria-hidden="true" className="mx-1 h-4 w-px bg-border-default" />
-                  <span className="text-xs tabular-nums">
-                    <span className="text-status-success">+{delta.added}</span>
-                    {pending.channel !== 'insertion' && <span className="ml-1.5 text-status-danger">−{delta.removed}</span>}
-                    <span className="ml-1 text-text-subtle">words</span>
-                  </span>
-                </>
-              )}
-              <span aria-hidden="true" className="mx-1 h-4 w-px bg-border-default" />
-              {!stale && <WritingDiagnostics debug={pending.debug} tokenDebug={tokenDebug} ragDebug={ragDebug} align="left" />}
-              <button type="button" onClick={rejectSuggestion} className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold text-text-secondary transition-colors hover:bg-tint/[0.08] hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
-                <X className="h-3.5 w-3.5" aria-hidden="true" /> Reject
-              </button>
-              <button type="button" onClick={acceptSuggestion} disabled={stale} className="inline-flex h-8 items-center gap-1 rounded-full bg-accent px-3 text-xs font-semibold text-on-accent transition-[filter] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
-                <Check className="h-3.5 w-3.5" aria-hidden="true" /> Accept
-              </button>
-            </div>
           </div>
-        )}
+
+          {/* Floating review controls, pinned over the page. */}
+          {pending && pending.channel !== 'analysis' && (
+            <div className="pointer-events-none sticky bottom-4 z-20 mt-4 flex flex-col items-center gap-2">
+              {pending.status === 'flagged' && !stale && (
+                <div role="alert" className="pointer-events-auto flex max-w-md items-center gap-2 rounded-card border border-status-warning/30 bg-surface-panel/95 px-3.5 py-2.5 text-xs leading-relaxed text-status-warning shadow-overlay">
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  The reply was cut off or malformed. Read it closely before accepting.
+                </div>
+              )}
+              <div role="group" aria-label="Review suggestion" className="pointer-events-auto flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border-default bg-surface-panel/95 py-1 pl-3 pr-1 shadow-overlay">
+                {stale ? (
+                  <>
+                    <CircleAlert className="h-4 w-4 text-status-danger" aria-hidden="true" />
+                    <span className="text-xs text-text-secondary">This passage changed, so the suggestion no longer fits.</span>
+                  </>
+                ) : (
+                  <>
+                    <SuggestionPendingGlyph className="h-4 w-4" style={{ color: profileColor(pending.profileId) || undefined }} />
+                    <span className="text-xs font-semibold text-text-primary">{profileName(pending.profileId)}</span>
+                    <span className="text-xs text-text-subtle">· {CHANNEL_LABELS[pending.channel] || pending.channel}</span>
+                    <span aria-hidden="true" className="mx-1 h-4 w-px bg-border-default" />
+                    <span className="text-xs tabular-nums">
+                      <span className="text-status-success">+{delta.added}</span>
+                      {pending.channel !== 'insertion' && <span className="ml-1.5 text-status-danger">−{delta.removed}</span>}
+                      <span className="ml-1 text-text-subtle">words</span>
+                    </span>
+                  </>
+                )}
+                <span aria-hidden="true" className="mx-1 h-4 w-px bg-border-default" />
+                {!stale && <WritingDiagnostics debug={pending.debug} tokenDebug={tokenDebug} ragDebug={ragDebug} align="left" />}
+                <button type="button" onClick={rejectSuggestion} className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold text-text-secondary transition-colors hover:bg-tint/[0.08] hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
+                  <X className="h-3.5 w-3.5" aria-hidden="true" /> Reject
+                </button>
+                <button type="button" onClick={acceptSuggestion} disabled={stale} className="inline-flex h-8 items-center gap-1 rounded-full bg-accent px-3 text-xs font-semibold text-on-accent transition-[filter] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" /> Accept
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* While the AI works, everything under the chapter header is grayed and inert until it returns. */}

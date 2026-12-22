@@ -5932,6 +5932,35 @@ ipcMain.handle('mark-whats-new-seen', async (event, { type } = {}) => {
   }
 });
 
+// --- NEW YEAR LETTER ---
+const { NEW_YEAR_LETTER, newYearLetterInSeason } = require('../../dist-main/shared/season');
+
+ipcMain.handle('get-new-year-letter', async () => {
+  try {
+    if (!newYearLetterInSeason()) return { show: false };
+    const seen = db.prepare("SELECT value FROM settings WHERE key = 'newYearLetterSeen'").get()?.value;
+    if (seen === NEW_YEAR_LETTER) return { show: false };
+    // It thanks people who were here last year, so someone who installs in January never gets it.
+    if (db.isFreshInstall) {
+      markNewYearLetterSeen();
+      return { show: false };
+    }
+    return { show: true };
+  } catch (e) {
+    console.error('Error reading the New Year letter state from SQLite:', e);
+    return { show: false };
+  }
+});
+
+function markNewYearLetterSeen() {
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('newYearLetterSeen', ?)").run(NEW_YEAR_LETTER);
+}
+
+ipcMain.handle('mark-new-year-letter-seen', async () => {
+  markNewYearLetterSeen();
+  return { success: true };
+});
+
 // --- UTILITIES IPC HANDLERS ---
 ipcMain.on('open-workspace-folder', () => {
   if (!fs.existsSync(dataDir)) {

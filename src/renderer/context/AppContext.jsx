@@ -28,6 +28,8 @@ const api = window.electronAPI || {
   setUiFlag: async () => { },
   getWhatsNewState: async () => ({ show: false }),
   markWhatsNewSeen: async () => { },
+  getNewYearLetter: async () => ({ show: false }),
+  markNewYearLetterSeen: async () => { },
   sendMessage: async () => { },
   cancelGeneration: () => { },
   onWorkflowProgress: () => () => { },
@@ -75,6 +77,7 @@ export const AppProvider = ({ children }) => {
   // and can be reopened any time from Settings → About.
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [whatsNewState, setWhatsNewState] = useState({ version: null, latest: false, pill: false, focusLatest: false });
+  const [newYearLetterOpen, setNewYearLetterOpen] = useState(false);
 
   const [showOverflowModal, setShowOverflowModal] = useState(false);
   const [overflowData, setOverflowData] = useState(null);
@@ -186,6 +189,9 @@ export const AppProvider = ({ children }) => {
       const whatsNew = await api.getWhatsNewState();
       if (whatsNew) setWhatsNewState({ version: whatsNew.version || null, latest: Boolean(whatsNew.latest), pill: Boolean(whatsNew.pill) });
       if (whatsNew?.show) setWhatsNewOpen(true);
+
+      const letter = await api.getNewYearLetter();
+      if (letter?.show) setNewYearLetterOpen(true);
 
       await refreshEngineStatus();
     } catch (error) {
@@ -467,6 +473,11 @@ export const AppProvider = ({ children }) => {
     api.markWhatsNewSeen('global');
   };
 
+  const closeNewYearLetter = () => {
+    setNewYearLetterOpen(false);
+    api.markNewYearLetterSeen();
+  };
+
   const activeChat = chats.find(c => c.id === activeChatId);
 
   // Opened from a workspace, the Library returns to it; the workspace stays mounted underneath.
@@ -500,6 +511,7 @@ export const AppProvider = ({ children }) => {
       settings, setSettings, handleSaveSettings,
       uiFlags, uiFlagsLoaded, dismissHint,
       whatsNewOpen, whatsNewState, openWhatsNew, closeWhatsNew,
+      newYearLetterOpen, closeNewYearLetter,
       activeChatId, activeChat,
       ...chatSession,
       handleSaveProfile, handleDeleteProfile,

@@ -6,6 +6,9 @@ import Logo, { Logotype } from '../../logo';
 import { GLOBAL_WHATS_NEW, RELEASES } from './whatsNew';
 import { CONTRIBUTORS, Monogram, pullUrl } from '../../features/settings/Contributors';
 import heroBg from '../../../assets/whats-new-banner.jpg';
+import winterHeroBg from '../../../assets/seasonal/whats-new-winter.webp';
+import WhatsNewSnow from '../../features/seasonal/WhatsNewSnow';
+import { useChristmas } from '../../features/seasonal/useChristmas';
 import umweltLockup from '../../../assets/umwelt-lockup.svg';
 
 const ICONS = { PenLine, Globe2, Brain, Sparkles, Drama, History };
@@ -192,6 +195,7 @@ export default function WhatsNewModal({ onClose, version = null, latest = false,
   useEffect(() => {
     if (focusLatest && latestRef.current) latestRef.current.scrollIntoView({ block: 'start' });
   }, [focusLatest]);
+  const snowing = useChristmas().on;
   const [stuck, setStuck] = useState(false);
   const [current, setCurrent] = useState(null);
   const scrollRef = useRef(null);
@@ -273,12 +277,13 @@ export default function WhatsNewModal({ onClose, version = null, latest = false,
 
         <div ref={scrollRef} onScroll={track} className="custom-scrollbar relative min-h-0 flex-1 overflow-y-auto">
           {/* A floor, not a height: a wrapped title grows the hero instead of running under the logo. */}
-          <div ref={heroRef} className="relative flex min-h-[14.75rem] shrink-0 flex-col overflow-hidden px-7 pb-[1.125rem] pt-5 [@media(max-height:760px)]:min-h-[11.25rem]">
+          <div ref={heroRef} className={`relative flex shrink-0 flex-col px-7 pt-5 ${snowing ? 'min-h-[15.625rem] pb-[2.125rem] [@media(max-height:760px)]:min-h-[12.25rem]' : 'min-h-[14.75rem] overflow-hidden pb-[1.125rem] [@media(max-height:760px)]:min-h-[11.25rem]'}`}>
             {/* The well sits near the top right; anchoring high keeps its crossbeam in frame. */}
-            <img src={heroBg} alt="" className="absolute inset-0 h-full w-full object-cover object-[center_15%]" />
+            <img src={snowing ? winterHeroBg : heroBg} alt="" className="absolute inset-0 h-full w-full object-cover object-[center_15%]" />
             <div aria-hidden="true" className="absolute inset-0" style={{ background: 'linear-gradient(to top, var(--theme-surface-panel) 0%, color-mix(in srgb, var(--theme-surface-panel) 60%, transparent) 52%, color-mix(in srgb, var(--theme-surface-panel) 15%, transparent) 100%)' }} />
             {/* Keeps the logo legible over the bright sky at the top of the painting. */}
             <div aria-hidden="true" className="absolute inset-x-0 top-0 h-20" style={{ background: 'linear-gradient(to bottom, color-mix(in srgb, var(--theme-surface-panel) 55%, transparent), transparent)' }} />
+            {snowing && <WhatsNewSnow />}
             <div className="relative flex items-center gap-3.5 self-start drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)]">
               <Logo size={34} aria-hidden="true" />
               <Logotype height={26} className="mt-1.5 text-white" aria-label="Kallamo" />
@@ -293,7 +298,7 @@ export default function WhatsNewModal({ onClose, version = null, latest = false,
             >
               <X className="h-4 w-4" />
             </button>
-            <div className="relative mt-auto pt-4">
+            <div className="relative z-[3] mt-auto pt-4">
               <span className="block text-[0.71875rem] font-bold uppercase tracking-[0.14em] text-accent">What&apos;s new · {content.version}</span>
               <h2 className="mt-2 text-balance text-[1.75rem] font-bold leading-tight text-text-primary">{content.title}</h2>
             </div>

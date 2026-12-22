@@ -14,7 +14,8 @@ import ConfirmDialog from '../ui/ConfirmDialog';
 import ColorPicker from '../ui/ColorPicker';
 import Popover from '../ui/Popover';
 import { Menu, MenuItem, MenuSeparator } from '../ui/Menu';
-import { SettingsHeader, SettingsGroup, SettingsRow, SettingsRadio, IconTile, RunsOnBar, fieldClass } from '../../features/settings/SettingsUi';
+import { CHRISTMAS_DEFAULTS } from '../../features/seasonal/useChristmas';
+import { SettingsHeader, SettingsGroup, SettingsRow, SettingsSub, SettingsRadio, IconTile, RunsOnBar, fieldClass } from '../../features/settings/SettingsUi';
 import AppearancePreview, { OptionTile } from '../../features/settings/AppearancePreview';
 import Contributors from '../../features/settings/Contributors';
 import UnsavedChangesBar, { useLeaveGuard } from '../../features/settings/UnsavedChangesBar';
@@ -38,6 +39,13 @@ function startingPage(tab, section) {
   if (tab === 'engine') return section === 'embedding' ? 'embeddings' : 'roles';
   return { api: 'connections', interface: 'appearance', advanced: 'generation', about: 'about' }[tab] || tab || 'connections';
 }
+
+const CHRISTMAS_PLACES = [
+  { key: 'workspaces', label: 'Workspaces', description: 'Snow and the tree in the highlight, garlands on the cards.' },
+  { key: 'chat', label: 'Chat', description: 'Falling snow and a little in the corners, in Roleplay too.' },
+  { key: 'writing', label: 'Writing Desk', description: 'Falling snow beside the page.' },
+  { key: 'titleBar', label: 'Title bar', description: 'The string of lights, on every screen.' },
+];
 
 export default function SettingsModal({ onClose, initialTab, initialSection, request = null, closeRef }) {
   const {
@@ -135,6 +143,7 @@ export default function SettingsModal({ onClose, initialTab, initialSection, req
   const [lineNumbers, setLineNumbers] = useState(settings.interface.lineNumbers || false);
   const [blurEnabled, setBlurEnabled] = useState(settings.interface.blur ?? true);
   const [writingToolbar, setWritingToolbar] = useState(settings.interface.writingToolbar || 'fixed');
+  const [christmas, setChristmas] = useState({ ...CHRISTMAS_DEFAULTS, ...settings.interface.christmas });
   const [smartTypography, setSmartTypography] = useState(settings.interface.smartTypography ?? true);
   const [coloredDialogue, setColoredDialogue] = useState(settings.interface.coloredDialogue || false);
   const [dialogueMarkers, setDialogueMarkers] = useState(settings.interface.dialogueMarkers || ['quotes', 'dash']);
@@ -249,7 +258,7 @@ export default function SettingsModal({ onClose, initialTab, initialSection, req
 
   // Keep ref of settings to prevent stale closures in debounce timeout
   const settingsRef = useRef({
-    accentColor, fontFamily, fontSize, layout: layoutMode, codeTheme, lineNumbers, blur: blurEnabled, writingToolbar, smartTypography, coloredDialogue, dialogueMarkers, dialogueColor, dialogueCustomColor, streaming: streamingEnabled,
+    accentColor, fontFamily, fontSize, layout: layoutMode, codeTheme, lineNumbers, blur: blurEnabled, writingToolbar, christmas, smartTypography, coloredDialogue, dialogueMarkers, dialogueColor, dialogueCustomColor, streaming: streamingEnabled,
     chunkSize, similarity, profileKnowledgeTopK, workspaceDocumentsTopK, longTermMemoryTopK, worldbuildEntityLimit, worldbuildBreadth, executionDevice, ragDebug, agenticDebug, tokenDebug, narrativeStateDebug,
     embeddingEngine, embeddingApiProfileId, embeddingModelName, systemApiProfileId, systemModelName, systemOutputLanguage,
     taggerMode, taggerApiProfileId, taggerModelName, summarizerMode, summarizerApiProfileId, summarizerModelName,
@@ -260,7 +269,7 @@ export default function SettingsModal({ onClose, initialTab, initialSection, req
 
   useEffect(() => {
     settingsRef.current = {
-      accentColor, fontFamily, fontSize, layout: layoutMode, codeTheme, lineNumbers, blur: blurEnabled, writingToolbar, smartTypography, coloredDialogue, dialogueMarkers, dialogueColor, dialogueCustomColor, streaming: streamingEnabled,
+      accentColor, fontFamily, fontSize, layout: layoutMode, codeTheme, lineNumbers, blur: blurEnabled, writingToolbar, christmas, smartTypography, coloredDialogue, dialogueMarkers, dialogueColor, dialogueCustomColor, streaming: streamingEnabled,
       chunkSize, similarity, profileKnowledgeTopK, workspaceDocumentsTopK, longTermMemoryTopK, worldbuildEntityLimit, worldbuildBreadth, executionDevice, ragDebug, agenticDebug, tokenDebug, narrativeStateDebug,
       embeddingEngine, embeddingApiProfileId, embeddingModelName, systemApiProfileId, systemModelName, systemOutputLanguage,
       taggerMode, taggerApiProfileId, taggerModelName, summarizerMode, summarizerApiProfileId, summarizerModelName,
@@ -268,7 +277,7 @@ export default function SettingsModal({ onClose, initialTab, initialSection, req
       retrievalPlannerMode, retrievalPlannerApiProfileId, retrievalPlannerModelName, agenticGate, agenticToolProtocol, allowAiEntityCreation, archiveSummarization,
       promptCache, promptCacheContextPlacement
     };
-  }, [accentColor, fontFamily, fontSize, layoutMode, codeTheme, lineNumbers, blurEnabled, writingToolbar, smartTypography, coloredDialogue, dialogueMarkers, dialogueColor, dialogueCustomColor, streamingEnabled, chunkSize, similarity, profileKnowledgeTopK, workspaceDocumentsTopK, longTermMemoryTopK, worldbuildEntityLimit, worldbuildBreadth, executionDevice, ragDebug, agenticDebug, tokenDebug, narrativeStateDebug, embeddingEngine, embeddingApiProfileId, embeddingModelName, systemApiProfileId, systemModelName, systemOutputLanguage, taggerMode, taggerApiProfileId, taggerModelName, summarizerMode, summarizerApiProfileId, summarizerModelName, narrativeStateMode, narrativeStateApiProfileId, narrativeStateModelName, narrativeStoryMode, narrativeStoryApiProfileId, narrativeStoryModelName, retrievalPlannerMode, retrievalPlannerApiProfileId, retrievalPlannerModelName, agenticGate, agenticToolProtocol, allowAiEntityCreation, archiveSummarization, promptCache, promptCacheContextPlacement]);
+  }, [accentColor, fontFamily, fontSize, layoutMode, codeTheme, lineNumbers, blurEnabled, writingToolbar, christmas, smartTypography, coloredDialogue, dialogueMarkers, dialogueColor, dialogueCustomColor, streamingEnabled, chunkSize, similarity, profileKnowledgeTopK, workspaceDocumentsTopK, longTermMemoryTopK, worldbuildEntityLimit, worldbuildBreadth, executionDevice, ragDebug, agenticDebug, tokenDebug, narrativeStateDebug, embeddingEngine, embeddingApiProfileId, embeddingModelName, systemApiProfileId, systemModelName, systemOutputLanguage, taggerMode, taggerApiProfileId, taggerModelName, summarizerMode, summarizerApiProfileId, summarizerModelName, narrativeStateMode, narrativeStateApiProfileId, narrativeStateModelName, narrativeStoryMode, narrativeStoryApiProfileId, narrativeStoryModelName, retrievalPlannerMode, retrievalPlannerApiProfileId, retrievalPlannerModelName, agenticGate, agenticToolProtocol, allowAiEntityCreation, archiveSummarization, promptCache, promptCacheContextPlacement]);
 
   const updateSetting = async (category, key, value) => {
     if (category === 'interface') {
@@ -281,6 +290,7 @@ export default function SettingsModal({ onClose, initialTab, initialSection, req
       if (key === 'blur') setBlurEnabled(value);
       if (key === 'writingToolbar') setWritingToolbar(value);
       if (key === 'smartTypography') setSmartTypography(value);
+      if (key === 'christmas') setChristmas(value);
       if (key === 'coloredDialogue') setColoredDialogue(value);
       if (key === 'dialogueMarkers') setDialogueMarkers(value);
       if (key === 'dialogueColor') setDialogueColor(value);
@@ -332,6 +342,7 @@ export default function SettingsModal({ onClose, initialTab, initialSection, req
         blur: key === 'blur' ? value : current.blur,
         writingToolbar: key === 'writingToolbar' ? value : current.writingToolbar,
         smartTypography: key === 'smartTypography' ? value : current.smartTypography,
+        christmas: key === 'christmas' ? value : current.christmas,
         coloredDialogue: key === 'coloredDialogue' ? value : current.coloredDialogue,
         dialogueMarkers: key === 'dialogueMarkers' ? value : current.dialogueMarkers,
         dialogueColor: key === 'dialogueColor' ? value : current.dialogueColor,
@@ -420,6 +431,7 @@ export default function SettingsModal({ onClose, initialTab, initialSection, req
           blur: current.blur,
           writingToolbar: current.writingToolbar,
           smartTypography: current.smartTypography,
+          christmas: current.christmas,
           coloredDialogue: current.coloredDialogue,
           dialogueMarkers: current.dialogueMarkers,
           dialogueColor: current.dialogueColor,
@@ -1410,6 +1422,20 @@ export default function SettingsModal({ onClose, initialTab, initialSection, req
       <SettingsHeader title="Appearance" description="How Kallamo looks. Changes apply right away." />
       <div className="grid gap-7 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0">
+          <SettingsGroup title="Christmas" aside="Leaves with the next update">
+            <SettingsRow label="Christmas look" description="Snow, lights and garlands around the app. The opening screen always keeps its snow.">
+              <Toggle checked={christmas.on} ariaLabel="Christmas look" onChange={value => updateSetting('interface', 'christmas', { ...christmas, on: value })} />
+            </SettingsRow>
+            {christmas.on && (
+              <SettingsSub>
+                {CHRISTMAS_PLACES.map(({ key, label, description }) => (
+                  <SettingsRow key={key} label={label} description={description}>
+                    <Toggle checked={christmas[key]} ariaLabel={`Christmas look, ${label}`} onChange={value => updateSetting('interface', 'christmas', { ...christmas, [key]: value })} />
+                  </SettingsRow>
+                ))}
+              </SettingsSub>
+            )}
+          </SettingsGroup>
           <SettingsGroup title="Look">
             <SettingsRow label="Accent" description="Active items, the main action and the light at the top of each page.">
               <div className="flex gap-2.5">
@@ -1528,7 +1554,7 @@ export default function SettingsModal({ onClose, initialTab, initialSection, req
         <div className="min-w-0">
           <div className="sticky top-0">
             <h2 className="mb-2.5 mt-7 text-[0.8125rem] font-semibold text-text-secondary">Preview</h2>
-            <AppearancePreview layout={layoutMode} fontClass={previewFont} blur={blurEnabled} codeTheme={codeTheme} lineNumbers={lineNumbers} />
+            <AppearancePreview layout={layoutMode} fontClass={previewFont} blur={blurEnabled} codeTheme={codeTheme} lineNumbers={lineNumbers} snowing={christmas.on && christmas.chat} />
           </div>
         </div>
       </div>
@@ -1864,6 +1890,7 @@ const SEARCH_INDEX = [
   { page: 'embeddings', label: 'Embedding engine', keywords: 'local external vector multilingual e5 download remove' },
   { page: 'embeddings', label: 'Runs on', keywords: 'execution device cpu webassembly wasm' },
   { page: 'embeddings', label: 'Clear cache', keywords: 'downloaded model files' },
+  { page: 'appearance', label: 'Christmas look', keywords: 'snow lights garlands tree seasonal workspaces chat writing desk title bar' },
   { page: 'appearance', label: 'Accent', keywords: 'color colour theme' },
   { page: 'appearance', label: 'Font', keywords: 'typography inter merriweather jetbrains mono' },
   { page: 'appearance', label: 'Text size', keywords: 'scale small medium large' },

@@ -6,10 +6,10 @@ export function leadImage(chat, { skipScene = false } = {}) {
   const scene = chat?.experienceMode === 'roleplay' && !skipScene ? chat.roleplayScene : null;
   if (scene?.background?.path) {
     const focus = scene.background.focus;
-    return { src: coverUrl(scene.background.path), position: focus ? `${focus.x}% ${focus.y}%` : 'center' };
+    return { src: coverUrl(scene.background.path), path: scene.background.path, position: focus ? `${focus.x}% ${focus.y}%` : 'center' };
   }
   const cover = coverUrl(chat?.backgroundImage);
-  return cover ? { src: cover, position: 'center 40%' } : null;
+  return cover ? { src: cover, path: chat.backgroundImage, position: 'center 40%' } : null;
 }
 
 export function timeAgo(timestamp, now = Date.now()) {

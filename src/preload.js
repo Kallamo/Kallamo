@@ -370,6 +370,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // --- WHAT'S NEW (post-update highlights) ---
   getWhatsNewState: () => ipcRenderer.invoke('get-whats-new-state'),
   markWhatsNewSeen: (type) => ipcRenderer.invoke('mark-whats-new-seen', { type }),
+  getNewYearLetter: () => ipcRenderer.invoke('get-new-year-letter'),
+  markNewYearLetterSeen: () => ipcRenderer.invoke('mark-new-year-letter-seen'),
 
   // --- LIVE GENERATION & WORKFLOWS ---
   sendMessage: (args) => ipcRenderer.invoke('send-message', args),

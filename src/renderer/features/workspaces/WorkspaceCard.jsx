@@ -4,9 +4,12 @@ import { Menu, MenuItem, MenuSeparator } from '../../components/ui/Menu';
 import ContourCover from './ContourCover';
 import ProfileAvatars from './ProfileAvatars';
 import RoleplayChip from './RoleplayChip';
+import CardGarland from '../seasonal/CardGarland';
+import { useChristmas, winterCover } from '../seasonal/useChristmas';
 import { leadImage, plural, timeAgo } from './workspaceFormat';
 
 export default function WorkspaceCard({ chat, profiles, onOpen, onTogglePin, onEdit, onNewStory, onDelete }) {
+  const decorated = useChristmas().workspaces;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuAnchorRef = useRef(null);
   // A picture that fails to load steps down: the scene's place, then the cover, then none.
@@ -25,7 +28,7 @@ export default function WorkspaceCard({ chat, profiles, onOpen, onTogglePin, onE
       <button
         type="button"
         onClick={() => onOpen(chat)}
-        className={`absolute inset-0 overflow-hidden rounded-2xl border surface-card text-left shadow-[0_10px_24px_color-mix(in_srgb,var(--theme-shade)_25%,transparent)] transition-[transform,box-shadow,border-color] duration-300
+        className={`peer absolute inset-0 overflow-hidden rounded-2xl border surface-card text-left shadow-[0_10px_24px_color-mix(in_srgb,var(--theme-shade)_25%,transparent)] transition-[transform,box-shadow,border-color] duration-300
           hover:-translate-y-[3px] hover:border-border-default hover:shadow-[0_22px_40px_color-mix(in_srgb,var(--theme-shade)_45%,transparent)]
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${menuOpen ? 'border-border-default' : 'border-border-subtle'}`}
       >
@@ -33,7 +36,7 @@ export default function WorkspaceCard({ chat, profiles, onOpen, onTogglePin, onE
         <span aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-[calc(1rem-1px)] [transform:translateZ(0)]">
           <span className="absolute inset-0 transition-transform duration-500 group-hover:scale-[1.06]">
             {image ? (
-              <img key={image.src} src={image.src} alt="" onError={stepDown} style={{ objectPosition: image.position }} className="absolute inset-0 h-full w-full object-cover" />
+              <img key={image.src} src={(decorated && winterCover(chat, image.path)) || image.src} alt="" onError={stepDown} style={{ objectPosition: image.position }} className="absolute inset-0 h-full w-full object-cover" />
             ) : (
               <ContourCover title={chat.title} />
             )}
@@ -42,7 +45,7 @@ export default function WorkspaceCard({ chat, profiles, onOpen, onTogglePin, onE
           </span>
         </span>
         {(pinned || roleplay) && (
-          <span className="absolute inset-x-3 top-3 flex flex-col items-start gap-2">
+          <span className={`absolute left-3 top-3 flex flex-col items-start gap-2 ${decorated ? 'right-[5.5rem]' : 'right-3'}`}>
             <span className="flex gap-1.5">
               {pinned && <CardChip icon={Pin}>Pinned</CardChip>}
               {roleplay && <RoleplayChip />}
@@ -73,6 +76,7 @@ export default function WorkspaceCard({ chat, profiles, onOpen, onTogglePin, onE
           </span>
         </span>
       </button>
+      {decorated && <CardGarland seed={garlandSeed(chat.id)} />}
 
       <button
         ref={menuAnchorRef}
@@ -96,6 +100,8 @@ export default function WorkspaceCard({ chat, profiles, onOpen, onTogglePin, onE
     </div>
   );
 }
+
+const garlandSeed = id => 1 + [...String(id)].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % 7;
 
 function CardChip({ icon: Icon, children }) {
   return (

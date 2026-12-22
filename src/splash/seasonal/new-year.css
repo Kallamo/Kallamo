@@ -1,0 +1,41 @@
+.splash { position: relative; overflow: hidden; background: linear-gradient(180deg, #011419 40%, #0a2935 100%); }
+.lockup, .state { position: relative; }
+.cm{opacity:0;animation:cm 4s linear infinite both}
+.fh{transform:scale(.3);animation:fh 4s linear infinite both}
+.bu{animation:bu 4s linear infinite both}
+.sp{animation:sp 4s linear infinite both}
+.s1{animation:s1 4s linear infinite both}
+.s2{animation:s2 4s linear infinite both}
+.gl{animation:gl .7s cubic-bezier(.08,.75,.25,1) both}
+.g1{animation:gt 2.6s ease-in-out 1.6s infinite}
+.g2{animation:gt 3.4s ease-in-out 2.4s infinite}
+@keyframes gl{0%{opacity:0;transform:scale(.08)}15%{opacity:1}100%{opacity:1;transform:none}}
+@keyframes gt{50%{opacity:.22}}
+@keyframes cm{0%{opacity:0;transform:none;animation-timing-function:cubic-bezier(.2,.65,.45,1)}2%{opacity:1}12%{opacity:1;transform:translateX(var(--l))}13%,100%{opacity:0;transform:translateX(var(--l))}}
+@keyframes bu{0%,11.9%{opacity:0;transform:scale(.06);animation-timing-function:cubic-bezier(.08,.75,.25,1)}12%{opacity:1;transform:scale(.06);animation-timing-function:cubic-bezier(.08,.75,.25,1)}30%{opacity:1;transform:scale(.96);animation-timing-function:ease-in}54%,100%{opacity:0;transform:translateY(7px) scale(1.03)}}
+@keyframes fh{0%,20%{transform:scale(0);animation-timing-function:ease-in}52%,100%{transform:scale(1.25)}}
+@keyframes sp{0%,15%{opacity:0;transform:scale(.5);animation-timing-function:cubic-bezier(.1,.7,.3,1)}26%{opacity:1;transform:scale(1);animation-timing-function:ease-in}48%{opacity:1;transform:translateY(6px) scale(1.04)}66%,100%{opacity:0;transform:translateY(16px) scale(1.05)}}
+@keyframes s1{0%,34%{opacity:1}38%{opacity:.25}42%{opacity:1}47%{opacity:.2}51%{opacity:.9}56%,100%{opacity:.3}}
+@keyframes s2{0%,30%{opacity:1}35%{opacity:.3}40%{opacity:1}44%{opacity:.25}49%{opacity:1}55%{opacity:.3}60%,100%{opacity:.8}}
+@media (prefers-reduced-motion: reduce){.cm,.fh,.bu,.sp,.s1,.s2,.gl,.g1,.g2{animation:none !important}}
+.at-0{position: absolute; inset: 0; width: 320px; height: 360px; display: block}
+.at-1{animation-delay: 0.33s}
+.at-2{animation-delay: 0.87s}
+.at-3{animation-delay: 2.80s}
+.at-4{animation-delay: 3.33s}
+.at-5{animation-delay: 1.73s}
+.at-6{--l: 152px; animation-delay: 0.33s}
+.at-7{--l: 155px; animation-delay: 0.87s}
+.at-8{--l: 193px; animation-delay: 2.80s}
+.at-9{--l: 197px; animation-delay: 3.33s}
+.at-10{--l: 97px; animation-delay: 1.73s}
+.at-11{animation-delay: 0.40s}
+.at-12{animation-delay: 0.47s}
+.at-13{animation-delay: 0.54s}
+.at-14{animation-delay: 0.61s}
+.at-15{animation-delay: 0.68s}
+.at-16{animation-delay: 0.75s}
+.at-17{animation-delay: 0.82s}
+.at-18{animation-delay: 0.89s}
+.at-19{animation-delay: 0.96s}
+.at-20{position: absolute; left: 0; bottom: 0; width: 320px; height: 96px; display: block; overflow: visible}

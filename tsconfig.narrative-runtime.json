@@ -29,6 +29,7 @@
     "src/shared/spoilers.ts",
     "src/shared/app-file-url.ts",
     "src/shared/world-age.ts",
+    "src/shared/season.ts",
     "src/shared/retrieval-settings-runtime.ts"
   ]
 }

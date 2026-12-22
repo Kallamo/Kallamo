@@ -1,0 +1,31 @@
+/* Flakes fall in a few sheets instead of one by one: dozens of separate animations kept the main thread busy. */
+.xmas-sheet {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 200%;
+  animation: xmas-fall linear infinite;
+}
+.xmas-dot { border-radius: 50%; background: #eef6fa; }
+.xmas-turn { animation: xmas-turn linear infinite; }
+
+/* Opacity on the whole group keeps the twinkle off the main thread. */
+.xmas-twinkle { animation: xmas-twinkle 5s ease-in-out infinite; }
+.xmas-sway { transform-origin: 50% 0; animation: xmas-sway 5.5s ease-in-out infinite; }
+
+.xmas-margin { container-type: size; }
+@container (max-width: 7rem) {
+  .xmas-margin-body { display: none; }
+}
+
+@keyframes xmas-fall {
+  from { transform: translate3d(0, -50%, 0); }
+  50% { transform: translate3d(var(--drift), -25%, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+@keyframes xmas-turn { to { transform: rotate(360deg); } }
+@keyframes xmas-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@keyframes xmas-sway { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.6deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-sheet, .xmas-turn, .xmas-twinkle, .xmas-sway { animation: none; }
+}

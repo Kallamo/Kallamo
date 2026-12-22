@@ -2,6 +2,8 @@ import React from 'react';
 import { ArrowUpCircle, ExternalLink, LibraryBig, Settings, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Logotype } from '../logo';
+import StringLights from '../features/seasonal/StringLights';
+import { useChristmas } from '../features/seasonal/useChristmas';
 
 const BAR_BUTTON = 'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-tint/10 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 cursor-pointer';
 
@@ -9,6 +11,7 @@ export default function TitleBar({ onOpenSettings, onPreloadSettings, settingsAc
   const { electronAPI, setCurrentView, updateStatus, updateVersion, updateOutdatedUrl, updatePlatform, whatsNewState, openWhatsNew } = useApp();
   // Only systems that cannot update on their own get this; it stays until Kallamo runs the new version.
   const manualUpdate = updateStatus === 'outdated' && updateOutdatedUrl && updateVersion;
+  const christmas = useChristmas();
   const whatsNewPill = whatsNewState?.pill && whatsNewState.version;
 
   return (
@@ -25,6 +28,7 @@ export default function TitleBar({ onOpenSettings, onPreloadSettings, settingsAc
       >
         <Logotype height={20} className="text-gray-300 group-hover:text-text-primary transition-all duration-300 ease-out transform group-hover:scale-[1.03] group-hover:-translate-y-[1px]" />
       </div>
+      {christmas.titleBar && <StringLights className="mx-8 min-w-0 flex-1 self-start" />}
 
       <div className="z-10 flex space-x-1 items-center titlebar-nodrag pr-2">
         {whatsNewPill && (

@@ -13,6 +13,7 @@ export const ChatFilesView = lazyWithPreload(() => import('./components/ChatFile
 
 export const SettingsModal = lazyWithPreload(() => import('./components/modals/SettingsModal'));
 export const WhatsNewModal = lazyWithPreload(() => import('./components/modals/WhatsNewModal'));
+export const NewYearLetter = lazyWithPreload(() => import('./features/seasonal/NewYearLetter'));
 export const WorkflowErrorModal = lazyWithPreload(() => import('./components/modals/WorkflowErrorModal'));
 export const ProfileErrorModal = lazyWithPreload(() => import('./components/modals/ProfileErrorModal'));
 export const ContextOverflowModal = lazyWithPreload(() => import('./components/modals/ContextOverflowModal'));
@@ -29,7 +30,8 @@ export const idlePreloadOrder = [
   WorkflowErrorModal,
   ProfileErrorModal,
   ContextOverflowModal,
-  WhatsNewModal
+  WhatsNewModal,
+  NewYearLetter
 ];
 
 // Tab id -> view, so a hover on a workspace tab can fetch its chunk before the click.

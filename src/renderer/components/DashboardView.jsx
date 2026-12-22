@@ -14,6 +14,8 @@ import SetupStrip from '../features/workspaces/SetupStrip';
 import EmptyWorkspaces from '../features/workspaces/EmptyWorkspaces';
 import DiscordButton from '../features/workspaces/DiscordButton';
 import KofiButton from '../features/workspaces/KofiButton';
+import { HeroSnowbank } from '../features/seasonal/HeroSnow';
+import { useChristmas } from '../features/seasonal/useChristmas';
 import ConfirmDialog from './ui/ConfirmDialog';
 import { useTour } from '../features/onboarding/GuidedTour';
 
@@ -47,6 +49,7 @@ export default function DashboardView() {
   const [gate, setGate] = useState(null); // { chat, profile } when Begin finds no model to reply
   const [profileToLink, setProfileToLink] = useState(null);
   const { startTour } = useTour();
+  const christmas = useChristmas();
 
   // Counts and the latest reply change while you work inside a workspace; refresh on return.
   useEffect(() => {
@@ -109,7 +112,12 @@ export default function DashboardView() {
     <div className={`relative flex h-full w-full flex-col overflow-hidden select-none ${showHero ? 'bg-surface-canvas' : 'surface-page'}`}>
       {/* The banner runs up under the title bar; without it, content fades out before reaching it. */}
       <div className={`relative z-10 flex-1 overflow-y-auto custom-scrollbar ${showHero ? '' : '[mask-image:linear-gradient(to_bottom,transparent_0,transparent_2.25rem,black_4.25rem)]'}`}>
-        {showHero && <ContinueHero chat={hero} onOpen={openWorkspace} onBegin={begin} />}
+        {showHero && (
+          <div className="relative">
+            <ContinueHero chat={hero} onOpen={openWorkspace} onBegin={begin} />
+            {christmas.workspaces && <HeroSnowbank />}
+          </div>
+        )}
         <div className={`mx-auto flex w-full max-w-[75rem] flex-col gap-5 px-8 pb-28 ${showHero ? 'pt-10' : 'pt-[4.75rem]'}`}>
           {!query && noProfileReady && !uiFlags.setupStripDone && (
             <SetupStrip

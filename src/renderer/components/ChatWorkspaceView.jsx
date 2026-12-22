@@ -20,6 +20,8 @@ import ThreadMoveDialog from '../features/chat/components/ThreadMoveDialog';
 import Button from './ui/Button';
 import { BLOCK_DRAG_TYPE } from '../features/roleplay/RoleplayLayoutBlock';
 import RoleplayQuickPanel from '../features/roleplay/RoleplayQuickPanel';
+import MarginSnow from '../features/seasonal/MarginSnow';
+import { useChristmas, winterCover } from '../features/seasonal/useChristmas';
 import StoryIntro from '../features/onboarding/StoryIntro';
 import { useTour } from '../features/onboarding/GuidedTour';
 import { prepareGenerationSubmission, resolveActiveGenerationTarget } from '../features/chat/generation-target';
@@ -833,6 +835,8 @@ export default function ChatWorkspaceView() {
     ? roleplayBackground.imagePath
     : activeChat?.backgroundImage;
   const hasBg = Boolean(effectiveBackground && effectiveBackground.trim() !== '');
+  const christmas = useChristmas();
+  const winterBackground = (activeSubView === 'writing' ? christmas.writing : christmas.chat) ? winterCover(activeChat, effectiveBackground) : null;
 
   const isDocumentMode = settings?.interface?.layout === 'document';
   // Blurring what lies behind a bubble only shows over a background image, and only through
@@ -1208,7 +1212,7 @@ export default function ChatWorkspaceView() {
   };
 
   const bgStyle = hasBg ? {
-    backgroundImage: `url("${appFileUrl(effectiveBackground)}")`,
+    backgroundImage: `url("${winterBackground || appFileUrl(effectiveBackground)}")`,
     backgroundSize: 'cover',
     backgroundPosition: 'center',
     backgroundRepeat: 'no-repeat'
@@ -1441,6 +1445,7 @@ export default function ChatWorkspaceView() {
           {/* The veil lets the thread fade under the composer without hiding the background. */}
           {/* Both overlays stop short of the scrollbar column, so the thumb stays visible and draggable to the end. */}
           <div aria-hidden="true" className={`pointer-events-none absolute left-0 right-2 bottom-0 h-32 bg-gradient-to-b from-transparent ${hasBg ? 'to-surface-canvas/80' : 'to-[var(--theme-surface-canvas-deep)]'} to-70%`} />
+          {christmas.chat && isChatVisible && <MarginSnow column="55rem" mounds />}
 
           <div className="absolute left-0 right-2 bottom-0 z-20 px-6 pb-5">
             <div className="mx-auto w-full max-w-[55rem]">
