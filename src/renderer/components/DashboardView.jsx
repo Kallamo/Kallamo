@@ -13,6 +13,7 @@ import NewStoryModal from '../features/workspaces/NewStoryModal';
 import SetupStrip from '../features/workspaces/SetupStrip';
 import EmptyWorkspaces from '../features/workspaces/EmptyWorkspaces';
 import DiscordButton from '../features/workspaces/DiscordButton';
+import KofiButton from '../features/workspaces/KofiButton';
 import ConfirmDialog from './ui/ConfirmDialog';
 import { useTour } from '../features/onboarding/GuidedTour';
 
@@ -168,6 +169,7 @@ export default function DashboardView() {
         </div>
       </div>
 
+      <KofiButton />
       <DiscordButton />
 
       {gate && !apiProfiles.length && (

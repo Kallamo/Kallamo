@@ -75,6 +75,12 @@
   --theme-discord-soft-hover: #242c5c;
   --theme-discord-text: #eef0ff;
   --theme-discord-on: #ffffff;
+  /* Ko-fi's orange, from the heart on its cup, for the support button. */
+  --theme-kofi: #ff5a17;
+  --theme-kofi-edge: #ff6433;
+  --theme-kofi-soft: #381b0a;
+  --theme-kofi-soft-hover: #52280e;
+  --theme-kofi-text: #fff1e6;
   /* Something the user has to set up before it works, such as a profile without a model. */
   --theme-status-setup: #ff9400;
   --theme-status-setup-strong: #ffb54d;
@@ -187,6 +193,11 @@
   --color-discord-soft-hover: var(--theme-discord-soft-hover);
   --color-discord-text: var(--theme-discord-text);
   --color-discord-on: var(--theme-discord-on);
+  --color-kofi: var(--theme-kofi);
+  --color-kofi-edge: var(--theme-kofi-edge);
+  --color-kofi-soft: var(--theme-kofi-soft);
+  --color-kofi-soft-hover: var(--theme-kofi-soft-hover);
+  --color-kofi-text: var(--theme-kofi-text);
   --color-status-danger: var(--theme-status-danger);
   --color-danger-solid: var(--theme-danger-solid);
   --color-danger-solid-hover: var(--theme-danger-solid-hover);
