@@ -9,6 +9,7 @@ const { isConnectionFailure } = require('../llm/llm.service');
 const TAGGER_MAX_TOKENS = 4096;
 // Kept low: higher earns 429s from most providers.
 const TAGGER_CONCURRENCY = 3;
+const ITEM_TYPE_KIND = 'world_specific_type';
 
 function describeTagRejections(rejections) {
   const counts = new Map();
@@ -45,14 +46,16 @@ function validateChunkTags(arr, categories, chunkRecords, rejections = null) {
     const chunkText = Array.isArray(chunkRecords) ? String(chunkRecords[idx]?.text || '') : '';
     for (const mention of (Array.isArray(entry.mentions) ? entry.mentions : [])) {
       const rawType = String(mention && (mention.type || mention.tag) || '').trim();
-      const name = resolveCategory(rawType);
+      // The prompt allows this kind for Items alone, so written as the category it can only mean Items.
+      const kindAsCategory = rawType.toLowerCase() === ITEM_TYPE_KIND;
+      const name = resolveCategory(rawType) || (kindAsCategory ? resolveCategory('Items') : null);
       const value = String(mention && (mention.canonicalName || mention.value || mention.text) || '').trim();
       // Store the excerpt the chunk actually supports, not everything the model offered.
       const evidence = matchedEvidence(chunkText, mention && mention.evidence);
       if (!name) { reject('unknown-category', rawType || '(empty)'); continue; }
       if (!value) { reject('no-name', rawType); continue; }
       if (!evidence) { reject('evidence-not-found', evidenceText(mention && mention.evidence).slice(0, 160)); continue; }
-      const proposalKind = String(mention && mention.proposalKind || '').trim().toLowerCase();
+      const proposalKind = kindAsCategory ? ITEM_TYPE_KIND : String(mention && mention.proposalKind || '').trim().toLowerCase();
       const surface = String(mention && mention.text || '').trim();
       tags.push({ tag: name, value, surface, evidence, proposalKind });
     }
@@ -173,8 +176,9 @@ async function runModelTagger({
     if (reply.truncated) return { cut: true };
     let result = read(reply);
     if (result.unusable) {
+      const problem = describeTagRejections(result.rejections);
       reply = await request(
-        `Repair the response below to the exact required JSON shape. Preserve only mentions supported by the original numbered chunks.\n\nORIGINAL CHUNKS:\n${numbered}\n\nINVALID RESPONSE:\n${reply.content.slice(0, 12000)}`,
+        `Repair the response below to the exact required JSON shape. Preserve only mentions supported by the original numbered chunks.${problem ? `\nWhy it was refused: ${problem}.` : ''}\n\nORIGINAL CHUNKS:\n${numbered}\n\nINVALID RESPONSE:\n${reply.content.slice(0, 12000)}`,
         true
       );
       if (reply.truncated) return { cut: true };
@@ -183,7 +187,10 @@ async function runModelTagger({
     if (!result.parsed.valid) return { cut: true, error: 'The Tagger returned invalid structured JSON after one repair attempt.' };
     if (result.unusable) {
       const detail = describeTagRejections(result.rejections);
-      return { error: detail ? `The Tagger returned mentions, but none could be used: ${detail}.` : 'The Tagger returned mentions, but none could be used.' };
+      const error = detail ? `The Tagger returned mentions, but none could be used: ${detail}.` : 'The Tagger returned mentions, but none could be used.';
+      // The other chunks were answered with nothing left to report, which is a valid result.
+      const refused = new Set(result.rejections.map(entry => entry.chunk));
+      return { error, refused };
     }
     return result;
   };
@@ -223,7 +230,11 @@ async function runModelTagger({
       return;
     }
     if (result.error) {
-      fail(batch, result.error);
+      const failed = result.refused?.size ? batch.filter((_, index) => result.refused.has(index)) : batch;
+      const answered = batch.filter(record => !failed.includes(record));
+      for (const record of answered) outcomes.set(record.id, { status: 'completed', error: null, rejected: 0 });
+      report(answered.length);
+      fail(failed, result.error);
       return;
     }
     const rejected = new Map();
