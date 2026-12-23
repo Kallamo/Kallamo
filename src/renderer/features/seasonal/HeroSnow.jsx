@@ -22,11 +22,11 @@ export function HeroSnowfall() {
   );
 }
 
-// Lies over the line between the highlight and the page, so it sits outside the highlight, which would cut it off.
+// Sits outside the highlight, which would cut the snow off where it falls onto the page.
 export function HeroSnowbank() {
-  const layer = 'absolute right-0 top-0 h-[16.25rem] w-full min-w-[90rem] max-w-none';
+  const layer = 'absolute right-0 top-0 h-[18.75rem] w-full min-w-[90rem] max-w-none';
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-[14.375rem] z-[2] h-[16.25rem] overflow-x-clip">
+    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-[14.375rem] z-[2] h-[18.75rem] overflow-x-clip">
       <img src={divideBack} alt="" className={layer} />
       {treeIsUp() && <Tree />}
       <img src={divideFront} alt="" className={layer} />

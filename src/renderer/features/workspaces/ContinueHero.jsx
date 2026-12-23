@@ -37,7 +37,7 @@ export default function ContinueHero({ chat, onOpen, onBegin }) {
       <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--theme-scrim)_94%,transparent)_0%,color-mix(in_srgb,var(--theme-scrim)_80%,transparent)_34%,color-mix(in_srgb,var(--theme-scrim)_30%,transparent)_66%,color-mix(in_srgb,var(--theme-scrim)_8%,transparent)_100%)]" />
       <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[8.75rem] bg-gradient-to-b from-scrim/70 to-transparent" />
       {/* The banner has no edge of its own: it fades into the page below. */}
-      <div aria-hidden="true" className={`absolute inset-x-0 bottom-0 h-[11.25rem] bg-gradient-to-b from-transparent ${snowing ? 'to-surface-canvas/55' : 'to-surface-canvas'}`} />
+      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[11.25rem] bg-gradient-to-b from-transparent to-surface-canvas" />
       {snowing && <HeroSnowfall />}
 
       <div className="relative mx-auto flex h-full w-full max-w-[75rem] flex-col gap-4 px-8 pb-10 pt-24">

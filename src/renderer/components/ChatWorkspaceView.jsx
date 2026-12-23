@@ -1445,7 +1445,7 @@ export default function ChatWorkspaceView() {
           {/* The veil lets the thread fade under the composer without hiding the background. */}
           {/* Both overlays stop short of the scrollbar column, so the thumb stays visible and draggable to the end. */}
           <div aria-hidden="true" className={`pointer-events-none absolute left-0 right-2 bottom-0 h-32 bg-gradient-to-b from-transparent ${hasBg ? 'to-surface-canvas/80' : 'to-[var(--theme-surface-canvas-deep)]'} to-70%`} />
-          {christmas.chat && isChatVisible && <MarginSnow column="55rem" mounds />}
+          {christmas.chat && isChatVisible && <MarginSnow column="55rem" />}
 
           <div className="absolute left-0 right-2 bottom-0 z-20 px-6 pb-5">
             <div className="mx-auto w-full max-w-[55rem]">

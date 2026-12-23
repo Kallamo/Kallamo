@@ -43,7 +43,7 @@ function startingPage(tab, section) {
 
 const CHRISTMAS_PLACES = [
   { key: 'workspaces', label: 'Workspaces', description: 'Snow and the tree in the highlight, garlands on the cards.' },
-  { key: 'chat', label: 'Chat', description: 'Falling snow and a little in the corners, in Roleplay too.' },
+  { key: 'chat', label: 'Chat', description: 'Falling snow, in Roleplay too.' },
   { key: 'writing', label: 'Writing Desk', description: 'Falling snow beside the page.' },
   { key: 'titleBar', label: 'Title bar', description: 'The string of lights, on every screen.' },
 ];
