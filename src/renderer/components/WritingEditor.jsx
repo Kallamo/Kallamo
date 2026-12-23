@@ -741,7 +741,9 @@ export default function WritingEditor({
     let active = true;
     setVecProgress(null);
     electronAPI.getDocumentVectorStatus?.(doc.id).then(res => {
-      if (active && res?.success) setVecStatus(res.status || 'never');
+      if (!active || !res?.success) return;
+      setVecStatus(res.status || 'never');
+      setVecError(res.error || '');
     });
     return () => { active = false; };
   }, [doc.id, electronAPI]);
@@ -757,7 +759,9 @@ export default function WritingEditor({
   // Retag keeps embeddings, so an edited chapter legitimately stays 'outdated'.
   const refreshVecStatus = async () => {
     const res = await electronAPI.getDocumentVectorStatus?.(doc.id);
-    if (res?.success) setVecStatus(res.status || 'never');
+    if (!res?.success) return;
+    setVecStatus(res.status || 'never');
+    setVecError(res.error || '');
   };
 
   // An update started before this chapter was reopened has just finished.
@@ -767,7 +771,7 @@ export default function WritingEditor({
     wasIndexing.current = indexingElsewhere;
   }, [indexingElsewhere]);
 
-  // Update memory: embed + tag only new/changed blocks (incremental by content hash).
+  // Update memory: embeds and tags new or changed blocks, and tags again the ones that failed.
   const runVectorize = async () => {
     if (busy) return;
     setVecMenuOpen(false);

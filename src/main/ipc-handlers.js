@@ -2647,8 +2647,10 @@ ipcMain.handle('vectorize-document', (event, { documentId }) => runDocumentIndex
 // Compares the chapter's text with its stored chunk hashes, not the vectorized flag that any save resets.
 ipcMain.handle('get-document-vector-status', (event, { documentId }) => {
   try {
-    const { computeDocumentVectorStatus } = require('./workflow-runner');
-    return { success: true, status: computeDocumentVectorStatus(documentId) };
+    const { computeDocumentVectorStatus, failedDocumentTagging } = require('./workflow-runner');
+    const status = computeDocumentVectorStatus(documentId);
+    const error = status === 'error' ? `Entity tagging failed: ${failedDocumentTagging(documentId)[0]?.error || 'unknown error'}` : '';
+    return { success: true, status, error };
   } catch (e) {
     console.error('[get-document-vector-status] failed:', e);
     return { success: false, error: e.message, status: 'never' };

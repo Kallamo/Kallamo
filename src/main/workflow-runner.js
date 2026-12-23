@@ -2386,8 +2386,19 @@ function pmDocToChunkUnits(content) {
     return units;
 }
 
+// Passages whose text is indexed but whose tagging failed. Without a Tagger there is nothing to retry.
+function failedDocumentTagging(documentId) {
+    const tagger = getRoleExecutor(ROLE_IDS.TAGGER);
+    if (!tagger.executor && !tagger.error) return [];
+    return db.prepare(`
+        SELECT kc.id, kc.text, wis.error FROM knowledge_chunks kc
+        JOIN world_index_chunk_status wis ON wis.chunkId = kc.id AND wis.status = 'failed'
+        WHERE kc.ownerId = ? AND kc.ownerType = 'document' ORDER BY kc.ordinal ASC
+    `).all(documentId);
+}
+
 // Compares block hashes rather than the `vectorized` flag, which any save resets.
-// Returns 'done' | 'outdated' | 'never'.
+// Returns 'done' | 'outdated' | 'never' | 'error' (the text is current, its tagging failed).
 function computeDocumentVectorStatus(documentId) {
     const doc = db.prepare('SELECT content FROM documents WHERE id = ?').get(documentId);
     if (!doc) return 'never';
@@ -2402,10 +2413,10 @@ function computeDocumentVectorStatus(documentId) {
     const current = new Set(units.map(u => u.hash));
     if (stored.size !== current.size) return 'outdated';
     for (const h of current) if (!stored.has(h)) return 'outdated';
-    return 'done';
+    return failedDocumentTagging(documentId).length ? 'error' : 'done';
 }
 
-// Incremental by content hash: unchanged blocks keep their vectors and tags.
+// Incremental by content hash: unchanged blocks keep their vectors, and their tags unless tagging failed.
 async function vectorizeDocument(documentId, progressCallback = null) {
     const doc = db.prepare('SELECT id, workspaceId, title, content FROM documents WHERE id = ?').get(documentId);
     if (!doc) throw new Error('Document not found');
@@ -2446,6 +2457,8 @@ async function vectorizeDocument(documentId, progressCallback = null) {
         db.transaction(() => { for (const id of toDelete) { delChunk.run(id); } })();
     }
 
+    const toTag = failedDocumentTagging(documentId).map(row => ({ id: row.id, text: row.text, ownerId: doc.workspaceId }));
+
     let added = 0;
     if (toEmbed.length) {
         const texts = toEmbed.map(u => u.text);
@@ -2456,8 +2469,11 @@ async function vectorizeDocument(documentId, progressCallback = null) {
         insertChunksToDb(documentId, 'document', vectors);
         added = vectors.length;
 
-        const records = vectors.map(v => ({ id: v.id, text: v.text, ownerId: doc.workspaceId }));
-        const tagging = await tagChunkRecords(records, doc.workspaceId, {
+        toTag.push(...vectors.map(v => ({ id: v.id, text: v.text, ownerId: doc.workspaceId })));
+    }
+
+    if (toTag.length) {
+        const tagging = await tagChunkRecords(toTag, doc.workspaceId, {
             onProgress: (done, total) => { if (progressCallback) progressCallback({ phase: 'tagging', done, total }); }
         });
         if (tagging.failed) {
@@ -9950,6 +9966,7 @@ module.exports = {
     tagChunkRecords,
     applyChunkTags,
     computeDocumentVectorStatus,
+    failedDocumentTagging,
     checkAndAutoSummarize,
     getSystemAiConfiguration,
     deferNarrativeStateTurn,
