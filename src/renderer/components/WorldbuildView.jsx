@@ -738,6 +738,7 @@ export default function WorldbuildView({ chat, electronAPI, focusEntityId, onFoc
   const [enrichErrorSummary, setEnrichErrorSummary] = useState('');
   // How many sheets the last run set out to read, so its failures read as a share of it.
   const [enrichRunTotal, setEnrichRunTotal] = useState(0);
+  const [enrichRunCounts, setEnrichRunCounts] = useState({ read: 0, pending: 0 });
   const [mergePrompt, setMergePrompt] = useState(null); // { id, name } while choosing merge priority
   const [mergeDialog, setMergeDialog] = useState(null); // { suggestedId } while the merge dialog is open
   const [showExportModal, setShowExportModal] = useState(false);
@@ -1441,6 +1442,7 @@ export default function WorldbuildView({ chat, electronAPI, focusEntityId, onFoc
   // A ref keeps the handler current without re-subscribing every render.
   const onEnrichComplete = async (res) => {
     setEnrichRunTotal(enrichProgressRef.current?.total || 0);
+    setEnrichRunCounts({ read: Math.max(0, (res?.processedEntities || 0) - (res?.failed || 0)), pending: res?.remaining || 0 });
     setEnriching(false); setEnrichProgress(null); setEnrichStopping(false);
     if (res && res.workspaceId && res.workspaceId !== workspaceId) return;
     const fromCreateWithAi = createWithAiFillRef.current;
@@ -2847,6 +2849,8 @@ export default function WorldbuildView({ chat, electronAPI, focusEntityId, onFoc
           errors={showEnrichErrors ? enrichErrors : []}
           summary={enrichErrorSummary}
           runTotal={enrichRunTotal}
+          readCount={enrichRunCounts.read}
+          pendingCount={enrichRunCounts.pending}
           typeLabel={(type) => typeMeta(type).label}
           onStop={stopEnrichment}
           onRetry={(entityIds) => runEnrichment(entityIds)}

@@ -8,7 +8,7 @@ const SHOWN_ERRORS = 3;
 // The foot of the Worldbuild sidebar while Update entities runs or after it failed.
 // The run never blocks the view: sheets stay open and editable, except the one being read.
 export default function WorldUpdateStatus({
-  running, progress, stopping, errors = [], summary = '', runTotal = 0, typeLabel = (type) => type,
+  running, progress, stopping, errors = [], summary = '', runTotal = 0, readCount = 0, pendingCount = 0, typeLabel = (type) => type,
   onStop, onRetry, onDismiss, onDismissAll, onOpenSettings, onOpenEntity,
 }) {
   const [showAll, setShowAll] = useState(false);
@@ -44,7 +44,6 @@ export default function WorldUpdateStatus({
   const failedLabel = runTotal >= errors.length && runTotal > 0
     ? `${errors.length} of ${runTotal} could not be updated`
     : errors.length === 1 ? '1 could not be updated' : `${errors.length} could not be updated`;
-  const readCount = runTotal > errors.length ? runTotal - errors.length : 0;
   // Every failure is shown whole, with what the AI said went wrong, so each can be fixed or retried on its own.
   return (
     <div className="m-2.5 shrink-0 rounded-card border border-status-danger/45 bg-surface-panel/95 shadow-overlay backdrop-blur-xl" aria-live="polite">
@@ -55,7 +54,7 @@ export default function WorldUpdateStatus({
           <IconButton icon={X} size="sm" label="Dismiss all update errors" onClick={onDismissAll} />
         </div>
         <p className="mt-0.5 text-xs leading-relaxed text-text-subtle">
-          {readCount > 0 ? `The other ${readCount} were read. ` : ''}{errors.length === 1 ? 'This sheet was left as it was.' : 'These sheets were left as they were.'}
+          {readCount > 0 ? (readCount === 1 ? '1 other was read. ' : `${readCount} others were read. `) : ''}{pendingCount > 0 && !summary ? `${pendingCount} ${pendingCount === 1 ? 'was' : 'were'} not read yet. ` : ''}{errors.length === 1 ? 'This sheet was left as it was.' : 'These sheets were left as they were.'}
         </p>
         {summary && <p className="mt-1 text-xs text-text-subtle">{summary}</p>}
         <div className="mt-2.5 max-h-72 space-y-2 overflow-y-auto overscroll-contain custom-scrollbar">
