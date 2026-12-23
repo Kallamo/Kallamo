@@ -323,11 +323,19 @@ describe('Roleplay time advance', () => {
   });
 
   test('moves the campaign clock by the floor it applied', () => {
-    const before = calendarService.getRoleplayClock(db, WORKSPACE);
+    const before = pinClock(10, 57);
     const floor = calendarService.matrixMinimumMinutes(matrix(), 'transit');
     frame('turn-clock', null, floor);
     const after = calendarService.getRoleplayClock(db, WORKSPACE);
 
     expect(after.hour * 60 + after.minute).toBe(before.hour * 60 + before.minute + floor);
+  });
+
+  test('moves to the next day when the floor crosses midnight', () => {
+    const clock = calendarService.getRoleplayClock(db, WORKSPACE);
+    calendarService.saveRoleplayClock(db, WORKSPACE, { ...clock, day: 1, hour: 23, minute: 50 });
+    frame('turn-midnight', null, 20);
+
+    expect(calendarService.getRoleplayClock(db, WORKSPACE)).toMatchObject({ day: 2, hour: 0, minute: 10 });
   });
 });
