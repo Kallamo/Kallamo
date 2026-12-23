@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import ErrorBoundary from './components/ErrorBoundary';
 import { loadLayout } from './features/layout/layout-store';
 
 // Self-hosted fonts (bundled by Vite, served from the app origin instead of Google's CDN)
@@ -17,7 +18,9 @@ import './index.css';
 loadLayout(window.electronAPI).finally(() => {
   ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </React.StrictMode>
   );
 });

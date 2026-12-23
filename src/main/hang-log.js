@@ -7,6 +7,7 @@ const log = require('electron-log');
 const STALL_MS = 5000;
 const HEARTBEAT_MS = 1000;
 const CHANNEL_BYTES = 128;
+const RENDER_ERROR_CHARS = 4000;
 
 const WATCHER = `
 const { parentPort, workerData } = require('worker_threads');
@@ -78,6 +79,10 @@ function install() {
       if (since) log.info(`The window is responding again after ${((Date.now() - since) / 1000).toFixed(1)}s.`);
       since = 0;
     });
+  });
+  ipcMain.on('render-error', (event, details) => {
+    const text = value => String(value || '').slice(0, RENDER_ERROR_CHARS);
+    log.error(`The interface stopped on an error: ${text(details?.error)}\nComponents:${text(details?.componentStack)}`);
   });
   app.on('render-process-gone', (event, webContents, details) => {
     log.error(`A window's process ended: ${details.reason} (exit code ${details.exitCode}).`);

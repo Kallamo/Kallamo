@@ -458,6 +458,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   installUpdate: () => ipcRenderer.send('install-update'),
   // The window stays hidden behind the splash until this says its data is on screen.
   appReady: () => ipcRenderer.send('app-ready'),
+  reportRenderError: (details) => ipcRenderer.send('render-error', details),
   onUpdateAvailable: (callback) => {
     const listener = (event, version) => callback(version);
     ipcRenderer.on('update-available', listener);

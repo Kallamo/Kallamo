@@ -1,7 +1,7 @@
 import React from 'react';
 import { DISCORD_PATH } from '../../components/ui/BrandIcons';
 
-const DISCORD_URL = 'https://discord.com/invite/CE4C9JRS9H';
+export const DISCORD_URL = 'https://discord.com/invite/CE4C9JRS9H';
 
 // Discord's own colour marks it as a community link without borrowing the accent.
 export default function DiscordButton() {
