@@ -18,6 +18,7 @@ import { CHRISTMAS_DEFAULTS } from '../../features/seasonal/useChristmas';
 import { SettingsHeader, SettingsGroup, SettingsRow, SettingsSub, SettingsRadio, IconTile, RunsOnBar, fieldClass } from '../../features/settings/SettingsUi';
 import AppearancePreview, { OptionTile } from '../../features/settings/AppearancePreview';
 import Contributors from '../../features/settings/Contributors';
+import Supporters from '../../features/settings/Supporters';
 import UnsavedChangesBar, { useLeaveGuard } from '../../features/settings/UnsavedChangesBar';
 import { AI_ENGINE_ROLE_DEFINITIONS, SYSTEM_AI_LANGUAGES } from '../../../shared/contracts/ai-engine-roles';
 import retrievalSettingsContract from '../../../shared/retrieval-settings.json';
@@ -1667,6 +1668,9 @@ export default function SettingsModal({ onClose, initialTab, initialSection, req
           </div>
           <a href="https://github.com/Jonathanfcon" target="_blank" rel="noopener noreferrer" className={`${linkButtonClass} gap-2`}><GithubIcon className="h-3.5 w-3.5" />GitHub profile</a>
         </div>
+      </SettingsGroup>
+      <SettingsGroup title="Supporters">
+        <Supporters linkButtonClass={linkButtonClass} />
       </SettingsGroup>
       <SettingsGroup title="Contributors" id="about-contributors">
         <div className="flex flex-col gap-3.5 px-5 py-[1.125rem]">

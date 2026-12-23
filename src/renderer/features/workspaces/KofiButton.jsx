@@ -1,7 +1,7 @@
 import React from 'react';
 import kofiCup from '../../../assets/kofi-cup.png';
 
-const KOFI_URL = 'https://ko-fi.com/kallamo/tiers';
+export const KOFI_URL = 'https://ko-fi.com/kallamo/tiers';
 
 // Mirrors the Discord button on the other side, in Ko-fi's own colours.
 export default function KofiButton() {

@@ -81,6 +81,9 @@
   --theme-kofi-soft: #381b0a;
   --theme-kofi-soft-hover: #52280e;
   --theme-kofi-text: #fff1e6;
+  /* Must match the Patron and Backer role colours on Discord. */
+  --theme-patron: #bd4df7;
+  --theme-backer: #9680e9;
   /* Something the user has to set up before it works, such as a profile without a model. */
   --theme-status-setup: #ff9400;
   --theme-status-setup-strong: #ffb54d;
@@ -198,6 +201,8 @@
   --color-kofi-soft: var(--theme-kofi-soft);
   --color-kofi-soft-hover: var(--theme-kofi-soft-hover);
   --color-kofi-text: var(--theme-kofi-text);
+  --color-patron: var(--theme-patron);
+  --color-backer: var(--theme-backer);
   --color-status-danger: var(--theme-status-danger);
   --color-danger-solid: var(--theme-danger-solid);
   --color-danger-solid-hover: var(--theme-danger-solid-hover);
