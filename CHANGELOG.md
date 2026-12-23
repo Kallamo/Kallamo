@@ -2,6 +2,22 @@
 
 All notable changes to Kallamo are documented in this file. Version numbers reflect the change for the people using Kallamo. From 2.0.0, a major release brings a feature that changes what Kallamo is, a minor release adds something new to learn, such as a mode, a panel or a workflow, and a patch release fixes and improves what you already use, including small additions like an extra option or action. Before 2.0.0, minor releases were named milestones.
 
+## [2.0.3] - 2026-12-23
+
+### Added
+- Kallamo dresses up for the holidays, with snow, string lights and garlands in Workspaces, the chat, the Writing Desk, What's New and the opening screen. Settings > Appearance turns the look off everywhere or place by place, except on the opening screen. It leaves with the next update.
+- If the interface fails, a screen says what went wrong and offers Reload instead of leaving an empty window. It also has buttons to report the problem on GitHub or Discord, and the log records the error.
+- A **Support us on Ko-fi** button in Workspaces.
+- Settings > About has a Supporters section for the Patrons and Backers who support Kallamo on Ko-fi. It also shows how many people support the project, including those who prefer not to be named.
+
+### Fixed
+- In the chat and in Roleplay, Find no longer blanks the window when a single letter matches a very long history. A one-letter search highlights only the current match, while the count and the arrows still cover all of them.
+- A common word no longer counts as a one-word name in the Narrative State. "threshold" in lowercase is not taken for a group called "Threshold".
+- When the model makes up an identifier for someone new, the Narrative State no longer puts another character from your world in the scene. A new entity it describes badly is skipped with a warning instead of failing the whole update.
+- The Tagger accepts an item whose category the model filled in with the kind of item. One mention it cannot use fails only its own passage instead of the whole batch, and the model is told why when asked to correct it.
+- In the Writing Desk, Try again on a failed memory update tags the passages that failed instead of finishing without doing anything. A chapter with failed tagging still says so, with the reason, after you reopen it.
+- The Update entities error card counts only the sheets that were read, and says how many are still waiting.
+
 ## [2.0.2] - 2026-12-17
 
 ### Added
