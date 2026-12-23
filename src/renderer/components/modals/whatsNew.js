@@ -115,6 +115,25 @@ export const GLOBAL_WHATS_NEW = {
 // to it; the rest fold by version under the overview.
 export const RELEASES = [
   {
+    version: '2.0.3',
+    date: '2026-12-23',
+    sections: {
+      Added: [
+        'Snow, lights and garlands until the next update. Settings › Appearance turns them off, all at once or place by place.',
+        'If the interface fails, a screen says what went wrong and lets you reload, instead of an empty window.',
+        'A Ko-fi button in Workspaces, for anyone who wants to support Kallamo, and a place in About for the people who do.',
+      ],
+      Fixed: [
+        'Find in the chat no longer blanks the window when you search a single letter in a very long history.',
+        'A common word like "threshold" is no longer taken for someone or something with that name.',
+        'The Narrative State no longer brings in the wrong character when someone new appears.',
+        'One mention the Tagger cannot use no longer fails the passages around it.',
+        'In the Writing Desk, Try again on a failed memory update now retries the passages that failed.',
+        'The Update entities error card counts only the sheets that were read.',
+      ],
+    },
+  },
+  {
     version: '2.0.2',
     date: '2026-12-17',
     sections: {
