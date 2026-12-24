@@ -167,13 +167,13 @@ export class NarrativeEntitySystem {
         }
       }
     }
-    if (mode === 'off') {
-      return this.saveChange(workspaceId, changeId, null, false, { ...effectiveProposal, reason: 'The AI does not create this kind of thing in this workspace.' }, 'rejected', provenanceId);
-    }
     const match = effectiveProposal.identityEstablished
       ? this.findExactMatch(workspaceId, effectiveProposal)
       : undefined;
     if (match) return this.saveChange(workspaceId, changeId, match.id, false, effectiveProposal, 'applied', provenanceId);
+    if (mode === 'off') {
+      return this.saveChange(workspaceId, changeId, null, false, { ...effectiveProposal, reason: 'The AI does not create this kind of thing in this workspace.' }, 'rejected', provenanceId);
+    }
     // Linking on a guess would mix the facts of two people unseen, so a name that may be someone
     // already known goes to the user instead.
     const known = effectiveProposal.identityEstablished ? this.mayAlreadyExist(workspaceId, effectiveProposal) : [];
