@@ -8,6 +8,7 @@ import { RoleplayProgression } from '../../src/main/features/narrative/roleplay-
 import { RoleplaySkills } from '../../src/main/features/narrative/roleplay-skills';
 import { RoleplayConditions } from '../../src/main/features/narrative/roleplay-conditions';
 import { NarrativeEntitySystem, type NarrativeEntityProposal } from '../../src/main/features/narrative/narrative-entities';
+import { drainApplyEverything } from '../../src/main/features/narrative/apply-everything';
 
 const require = createRequire(import.meta.url);
 const { MIGRATIONS, runDatabaseMigrations } = require('../../src/main/database/migrations.js');
@@ -371,5 +372,131 @@ describe('Apply Everything entities', () => {
     });
     expect(merged.merge).toEqual({ sourceId: 'hooded', targetId: 'selka' });
     expect(merged.change).toMatchObject({ status: 'applied', entityId: 'selka' });
+  });
+});
+
+describe('Apply Everything drain', () => {
+  let harness: FullSchemaDatabase;
+  let db: any;
+  let roleplay: RoleplaySystem;
+  let narrative: NarrativeStateSystem;
+  let entitiesStore: any;
+
+  beforeEach(() => {
+    harness = openFullSchemaDatabase();
+    db = harness.db;
+    const insert = db.prepare(`INSERT INTO entities
+      (id, workspaceId, type, canonicalName, aliases, lore, data, status, createdAt, last_modified)
+      VALUES (?, ?, ?, ?, '[]', '', '{}', 'confirmed', 1, 1)`);
+    insert.run('elias', WORKSPACE, 'Characters', 'Elias');
+    insert.run('tess', WORKSPACE, 'Characters', 'Tess');
+    insert.run('guild', WORKSPACE, 'Factions', 'Guild');
+    roleplay = new RoleplaySystem(db);
+    narrative = new NarrativeStateSystem(db);
+    entitiesStore = {
+      listEntities: ({ workspaceId }: { workspaceId: string }) => db.prepare('SELECT id, status, data FROM entities WHERE workspaceId = ?')
+        .all(workspaceId).map((row: any) => ({ id: row.id, status: row.status, data: JSON.parse(row.data || '{}') })),
+      mergeEntity: (sourceId: string) => db.prepare('DELETE FROM entities WHERE id = ?').run(sourceId),
+      bulkAcceptEnrichUpdates: (workspaceId: string, ids: string[]) => {
+        let accepted = 0;
+        for (const id of ids) {
+          const row = db.prepare('SELECT data FROM entities WHERE id = ? AND workspaceId = ?').get(id, workspaceId);
+          if (!row) continue;
+          const data = JSON.parse(row.data || '{}');
+          delete data._enrichPending;
+          db.prepare('UPDATE entities SET data = ? WHERE id = ?').run(JSON.stringify(data), id);
+          accepted += 1;
+        }
+        return { accepted, fields: accepted, lore: 0, links: 0, chapters: 0, skipped: 0 };
+      },
+    };
+  });
+
+  afterEach(() => harness.close());
+
+  const drain = (options: Record<string, unknown> = {}) => drainApplyEverything(db, WORKSPACE, { entitiesStore, ...options });
+
+  const seedPendingResource = (id: string, provenanceId: string, source: 'ai' | 'manual' | 'time') => {
+    const health = roleplay.saveDefinition(WORKSPACE, {
+      name: `Health ${id}`, key: `health-${id}`, color: '#dc2626', minimum: 0, maximum: 100,
+      appliesTo: ['Characters'], updatePolicy: 'review',
+    });
+    roleplay.setTargetValue(WORKSPACE, health.id, 'entity', 'elias', { current: 100 });
+    roleplay.proposeChange({
+      id, workspaceId: WORKSPACE, definitionId: health.id, entityId: 'elias', delta: -10,
+      source, provenanceId,
+    });
+    db.prepare("UPDATE roleplay_resource_changes SET status = 'pending', resolved_at = NULL WHERE change_id = ?").run(id);
+  };
+
+  const seedNarrative = (originId: string, provenanceInterpreter: 'model' | 'user') => {
+    const event: ExtractedNarrativeEvent = {
+      type: 'discovery', description: `Guild lore ${originId}`, excerpt: 'The charter is read.',
+      participantIds: ['elias'], confidence: 0.98,
+      operations: [{
+        type: 'knowledge', subjectId: 'elias',
+        proposition: { subjectId: 'guild', predicate: `charter-${originId}`, object: `Charter ${originId}` },
+        category: 'world-lore', acquisition: 'participant', confidence: 0.98,
+      }],
+    };
+    return narrative.createEvent({
+      workspaceId: WORKSPACE, originId, interpreterId: 'system-model', event,
+      allowedEntityIds: new Set(['elias', 'tess', 'guild']), updatePolicy: 'review', provenanceInterpreter,
+    });
+  };
+
+  test('drains active AI backlog once and skips inactive or non-AI rows', () => {
+    seedPendingResource('active-resource', 'turn-active', 'ai');
+    seedPendingResource('manual-resource', 'turn-manual', 'manual');
+    seedPendingResource('time-resource', 'turn-time', 'time');
+    seedPendingResource('superseded-resource', 'turn-superseded', 'ai');
+    db.prepare(`INSERT INTO narrative_origin_lifecycle (workspace_id, origin_id, status, updated_at)
+      VALUES (?, 'turn-superseded', 'superseded', 1)`).run(WORKSPACE);
+    seedNarrative('turn-narrative', 'model');
+    seedNarrative('turn-user', 'user');
+    roleplay.saveSettings(WORKSPACE, { autoApplyAll: true });
+
+    const first = drain({ backlog: true });
+    expect(first.applied + first.rejected).toBeGreaterThan(0);
+    expect(roleplay.listChanges(WORKSPACE).find(change => change.id === 'active-resource')?.status).toBe('applied');
+    expect(roleplay.listChanges(WORKSPACE).find(change => change.id === 'manual-resource')?.status).toBe('pending');
+    expect(roleplay.listChanges(WORKSPACE).find(change => change.id === 'time-resource')?.status).toBe('pending');
+    expect(roleplay.listChanges(WORKSPACE).find(change => change.id === 'superseded-resource')?.status).toBe('pending');
+    expect(narrative.listEvents(WORKSPACE).find(record => record.proposal.evidence[0]?.originId === 'turn-narrative')?.status).toBe('approved');
+    expect(narrative.listEvents(WORKSPACE).find(record => record.proposal.evidence[0]?.originId === 'turn-user')?.status).toBe('proposed');
+
+    const second = drain({ backlog: true });
+    expect(second.applied).toBe(0);
+    expect(second.rejected).toBe(0);
+  });
+
+  test('uses exact and entity-update prefix scopes', () => {
+    seedPendingResource('exact-resource', 'turn-exact', 'ai');
+    seedPendingResource('prefix-resource', 'entity-update:sheet:owner', 'ai');
+    roleplay.saveSettings(WORKSPACE, { autoApplyAll: true });
+    drain({ provenanceId: 'turn-exact' });
+    expect(roleplay.listChanges(WORKSPACE).find(change => change.id === 'exact-resource')?.status).toBe('applied');
+    expect(roleplay.listChanges(WORKSPACE).find(change => change.id === 'prefix-resource')?.status).toBe('pending');
+    drain({ provenancePrefix: 'entity-update:' });
+    expect(roleplay.listChanges(WORKSPACE).find(change => change.id === 'prefix-resource')?.status).toBe('applied');
+  });
+
+  test('accepts unlocked enrichment and leaves locked sheets pending', () => {
+    const pending = { data: { description: { value: 'Updated description' } } };
+    db.prepare(`INSERT INTO entities
+      (id, workspaceId, type, canonicalName, aliases, lore, data, status, createdAt, last_modified)
+      VALUES ('review-sheet', ?, 'Characters', 'Review', '[]', '', ?, 'confirmed', 1, 1)`)
+      .run(WORKSPACE, JSON.stringify({ aiPolicy: 'review', _enrichPending: pending }));
+    db.prepare(`INSERT INTO entities
+      (id, workspaceId, type, canonicalName, aliases, lore, data, status, createdAt, last_modified)
+      VALUES ('locked-sheet', ?, 'Characters', 'Locked', '[]', '', ?, 'confirmed', 1, 1)`)
+      .run(WORKSPACE, JSON.stringify({ aiPolicy: 'locked', _enrichPending: pending }));
+    roleplay.saveSettings(WORKSPACE, { autoApplyAll: true });
+    const report = drain({ backlog: true, enrichmentOnly: true });
+    expect(report.enrichment.acceptedIds).toEqual(['review-sheet']);
+    const review = entitiesStore.listEntities({ workspaceId: WORKSPACE }).find((entity: any) => entity.id === 'review-sheet');
+    const locked = entitiesStore.listEntities({ workspaceId: WORKSPACE }).find((entity: any) => entity.id === 'locked-sheet');
+    expect(review.data._enrichPending).toBeUndefined();
+    expect(locked.data._enrichPending).toEqual(pending);
   });
 });

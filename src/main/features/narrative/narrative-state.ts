@@ -311,6 +311,10 @@ export class NarrativeStateSystem {
     });
   }
 
+  getEvent(workspaceId: string, eventId: string): NarrativeEventLedgerRecord | undefined {
+    return this.ledger.get(workspaceId, eventId);
+  }
+
   resolveEvent(workspaceId: string, eventId: string, decision: 'approved' | 'rejected'): NarrativeEventLedgerRecord | undefined {
     const record = this.ledger.get(workspaceId, eventId);
     if (!record || record.status !== 'proposed') return record;

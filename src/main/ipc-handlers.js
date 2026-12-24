@@ -4171,12 +4171,17 @@ function getCalendarService() {
 ipcMain.handle('get-roleplay-configuration', async (event, { workspaceId } = {}) => {
   try {
     const roleplay = getRoleplaySystem();
+    const settings = roleplay.getSettings(workspaceId);
+    if (settings.autoApplyAll) {
+      const { drainApplyEverything } = require('../../dist-main/main/features/narrative/apply-everything');
+      drainApplyEverything(db, workspaceId, { entitiesStore, backlog: true });
+    }
     const progression = getRoleplayProgression();
     const skills = getRoleplaySkills();
     const calendarService = getCalendarService();
     return {
       success: true,
-      settings: roleplay.getSettings(workspaceId),
+      settings,
       progression: { ...progression.getSettings(workspaceId), progressingIds: progression.progressingIds(workspaceId) },
       traits: progression.listTraits(workspaceId),
       progressChanges: progression.listChanges(workspaceId),
@@ -4299,7 +4304,17 @@ ipcMain.handle('get-roleplay-message-frames', async (event, { workspaceId, origi
 });
 
 ipcMain.handle('save-roleplay-settings', async (event, { workspaceId, settings } = {}) => {
-  try { return { success: true, settings: getRoleplaySystem().saveSettings(workspaceId, settings) }; }
+  try {
+    const roleplay = getRoleplaySystem();
+    const before = roleplay.getSettings(workspaceId);
+    const saved = roleplay.saveSettings(workspaceId, settings);
+    let report;
+    if (!before.autoApplyAll && saved.autoApplyAll) {
+      const { drainApplyEverything } = require('../../dist-main/main/features/narrative/apply-everything');
+      report = drainApplyEverything(db, workspaceId, { entitiesStore, backlog: true });
+    }
+    return { success: true, settings: saved, applyEverything: report };
+  }
   catch (error) { return { success: false, error: error.message }; }
 });
 
