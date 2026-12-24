@@ -147,6 +147,7 @@ export interface QualityContext {
   /** Only the interpreter is held to the taxonomy; an author's or an import's records are kept as given. */
   modelAuthored: boolean;
   eventConfidence: number;
+  applyEverything?: boolean;
 }
 
 /** How many durable records one extracted event may write, per kind. */
@@ -243,7 +244,7 @@ export function assessExtractedOperation(
       return reject('self-referential');
     }
     if (operation.type === 'belief' && operation.heldById === operation.subjectId) return reject('self-referential');
-    if (operation.type === 'knowledge' && Number(operation.confidence) < MIN_KNOWLEDGE_CONFIDENCE) {
+    if (operation.type === 'knowledge' && !context.applyEverything && Number(operation.confidence) < MIN_KNOWLEDGE_CONFIDENCE) {
       return reject('low-confidence');
     }
     return accept({ ...operation, category });
@@ -267,7 +268,7 @@ export function assessExtractedOperation(
   if (!context.modelAuthored) return accept({ ...operation, ...(cause ? { cause } : {}) });
   if (!cause) return reject('missing-cause');
   if (!movesRelationship(cause)) return reject('transient-cause');
-  if (context.eventConfidence < MIN_RELATIONSHIP_CONFIDENCE) return reject('low-confidence');
+  if (!context.applyEverything && context.eventConfidence < MIN_RELATIONSHIP_CONFIDENCE) return reject('low-confidence');
   return accept({ ...operation, cause });
 }
 

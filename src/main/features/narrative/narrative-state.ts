@@ -34,6 +34,7 @@ export interface CreateEventInput {
   forceReview?: boolean;
   updatePolicy?: RoleplayUpdatePolicy;
   provenanceInterpreter?: 'model' | 'user';
+  autoApplyAll?: boolean;
   excludedRelationshipSourceIds?: Set<string>;
   /** Where in the world's time the turn happened; read from its frame or the clock when absent. */
   storyMinute?: number | null;
@@ -217,7 +218,7 @@ export class NarrativeStateSystem {
   }
 
   private createEventWithNotes(input0: CreateEventInput, notes: RelationshipNote[]): CreateEventResult {
-    if ((input0.provenanceInterpreter ?? 'model') === 'model' && input0.updatePolicy === 'manual') {
+    if (!applyEverything(input0) && (input0.provenanceInterpreter ?? 'model') === 'model' && input0.updatePolicy === 'manual') {
       return { skipped: 'manual-policy' };
     }
     // An entity merged or deleted while the analysis was running: the ids it names are resolved
@@ -226,7 +227,8 @@ export class NarrativeStateSystem {
     // Gated before anything is written, so a turn of pure chatter never reaches the ledger.
     const review = reviewExtractedOperations(proposed.event.operations, {
       modelAuthored: isModelAuthored(proposed),
-      eventConfidence: Number(proposed.event.confidence) || 0
+      eventConfidence: Number(proposed.event.confidence) || 0,
+      applyEverything: applyEverything(input0)
     });
     if (!review.operations.length) {
       return { skipped: 'no-durable-operations', ...rejected(review) };
@@ -257,9 +259,11 @@ export class NarrativeStateSystem {
     const participants = unique(input.event.participantIds).filter(id => input.allowedEntityIds.has(id));
     if (!participants.length) return { skipped: 'no-valid-participants' };
 
-    const decision = input.forceReview || input.updatePolicy === 'review' || requiresReview(input.event)
-      ? 'review'
-      : 'automatic';
+    const decision = applyEverything(input)
+      ? 'automatic'
+      : input.forceReview || input.updatePolicy === 'review' || requiresReview(input.event)
+        ? 'review'
+        : 'automatic';
     const proposal: NarrativeProposal = {
       contractVersion: NARRATIVE_CONTRACT_VERSION,
       id: `proposal_${fingerprint}`,
@@ -755,7 +759,7 @@ function buildOperations(
         && candidate.targetId === operation.proposition.subjectId
       ));
       const supportedByDocument = input.originType === 'worldbuild-update';
-      if (confidence(operation.confidence) < MIN_KNOWLEDGE_CONFIDENCE) return [];
+      if (!applyEverything(input) && confidence(operation.confidence) < MIN_KNOWLEDGE_CONFIDENCE) return [];
       // Knowing something about oneself never needs an awareness of oneself.
       const needsAwareness = !aware
         && operation.subjectId !== operation.proposition.subjectId
@@ -1055,6 +1059,11 @@ function rejected(review: QualityReview): Pick<CreateEventResult, 'rejections'> 
 /** Only the interpreter is held to the taxonomy; a Worldbuild update or an author's entry is deliberate. */
 function isModelAuthored(input: CreateEventInput): boolean {
   return (input.provenanceInterpreter ?? 'model') === 'model' && input.originType !== 'worldbuild-update';
+}
+
+function applyEverything(input: CreateEventInput): boolean {
+  return input.autoApplyAll === true
+    && (input.provenanceInterpreter ?? 'model') === 'model';
 }
 
 /** The gate already narrowed the value to the closed vocabulary; the cast only tells the compiler. */
