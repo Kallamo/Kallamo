@@ -2914,7 +2914,54 @@ function shouldProcessNarrativeIdentityUpdate(update, settings) {
         || (update?.identityEstablished === true && Number(update.confidence) >= 0.9);
 }
 
-async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, userMessage, narrativeResponse: storedResponse, modelCalls = null }) {
+function redirectApplyEverythingHandoff(handoff, merges = []) {
+    for (const { sourceId, targetId } of merges) {
+        const redirect = id => id === sourceId ? targetId : id;
+        if (handoff.referenceIds instanceof Map) {
+            handoff.referenceIds = new Map([...handoff.referenceIds].map(([reference, id]) => [reference, redirect(id)]));
+        }
+        if (handoff.allowedEntityIds) handoff.allowedEntityIds = new Set([...handoff.allowedEntityIds].map(redirect));
+        if (handoff.actorIds) handoff.actorIds = new Set([...handoff.actorIds].map(redirect));
+        if (Array.isArray(handoff.narrativeIntroductions)) {
+            const introductions = new Map();
+            for (const introduction of handoff.narrativeIntroductions) {
+                const entityId = redirect(introduction.entityId);
+                const created = introduction.entityId === sourceId ? false : introduction.created;
+                const previous = introductions.get(entityId);
+                introductions.set(entityId, {
+                    ...introduction,
+                    ...(previous || {}),
+                    entityId,
+                    created: previous ? Boolean(previous.created && created) : created,
+                });
+            }
+            handoff.narrativeIntroductions = [...introductions.values()];
+        }
+    }
+    return handoff;
+}
+
+function refreshWorkflowChanges(changes, reportChanges = []) {
+    for (const change of changes) {
+        const id = change.changeId ?? change.eventId ?? change.id;
+        const updated = reportChanges.find(item => item.kind === change.kind && item.id === id);
+        if (!updated) continue;
+        change.status = updated.status;
+        if (updated.entityId !== undefined) change.entityId = updated.entityId;
+    }
+    return changes;
+}
+
+function drainApplyEverythingForWorkspace(workspaceId, provenanceId, override = null) {
+    const options = { entitiesStore, provenanceId };
+    if (override) return override(db, workspaceId, options);
+    const { drainApplyEverything } = require('../../dist-main/main/features/narrative/apply-everything');
+    return drainApplyEverything(db, workspaceId, options);
+}
+
+async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, userMessage, narrativeResponse: storedResponse, modelCalls = null, drain: drainOverride = null, fill: fillOverride = null }) {
+    const drainCurrentTurn = originId => drainApplyEverythingForWorkspace(workspaceId, originId, drainOverride);
+    const fillSheets = fillOverride ?? fillNewEntitySheets;
     // The narrator's reasoning holds plans and guesses, not events, so the analysis reads only the narration.
     const narrativeResponse = stripReasoning(storedResponse);
     const { getWorkspaceExperienceMode } = require('../../dist-main/main/features/narrative/mode-orchestration');
@@ -3670,8 +3717,11 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
     }
     changes.push(...inventoryChanges);
     })();
+    const stateDrain = drainCurrentTurn(provenanceId);
+    redirectApplyEverythingHandoff({ narrativeIntroductions, referenceIds, allowedEntityIds, actorIds }, stateDrain.merges);
+    refreshWorkflowChanges(changes, stateDrain.changes);
     // A sheet this turn created is filled from the scene now, so the next turn already reads it.
-    const firstFill = await fillNewEntitySheets({
+    const firstFill = await fillSheets({
         workspaceId,
         created: narrativeIntroductions.filter(introduction => introduction.created),
         userMessage,
@@ -3712,13 +3762,17 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
                 interpreterId: role.executor.model,
                 event: normalizeNarrativeEvent(event),
                 allowedEntityIds,
-                updatePolicy: roleplaySettings.defaultUpdatePolicy
+                updatePolicy: roleplaySettings.defaultUpdatePolicy,
+                autoApplyAll: roleplaySettings.autoApplyAll
             });
             if (result.record) changes.push({ kind: 'narrative', eventId: result.record.proposal.changeSet.event.id, status: result.record.status, decision: result.decision, description: result.record.proposal.changeSet.event.description });
         } catch (error) {
             console.warn('[Narrative State] Ignored first-contact awareness:', error.message);
         }
     }
+    const contactDrain = drainCurrentTurn(provenanceId);
+    redirectApplyEverythingHandoff({ narrativeIntroductions, referenceIds, allowedEntityIds, actorIds }, contactDrain.merges);
+    refreshWorkflowChanges(changes, contactDrain.changes);
     if (timeFrame.advance) changes.push({ kind: 'time', frame: timeFrame });
     // What the story pass needs of this turn, settled now so it reads the scene as it was.
     const finalScene = roleplay.getScene(workspaceId);
@@ -3864,6 +3918,7 @@ async function recordNarrativeStory({ workspaceId, originId, modelCalls = null }
     // A scene that ended with nothing else to record still has what its people carry tidied.
     if (queued.maintenance && !(queued.domains || []).length && !(queued.introductions || []).length && !(queued.identityContacts || []).length) {
         const maintenance = await maintainEndedScene({ workspaceId, originId, maintenance: queued.maintenance, role, modelCalls });
+        drainApplyEverythingForWorkspace(workspaceId, originId);
         narrativeState.finishStory(workspaceId, originId, 'completed', { inputTokens: maintenance.usage.input, outputTokens: maintenance.usage.output });
         return { changes: [], diagnostics: { status: 'completed', domains: [], maintenance, usage: { input: maintenance.usage.input, output: maintenance.usage.output, repairInput: 0, repairOutput: 0 }, elapsedMs: Date.now() - startedAt } };
     }
@@ -4180,6 +4235,7 @@ async function recordNarrativeStory({ workspaceId, originId, modelCalls = null }
                     event: normalizedEvent,
                     allowedEntityIds,
                     updatePolicy: roleplaySettings.defaultUpdatePolicy,
+                    autoApplyAll: roleplaySettings.autoApplyAll,
                     excludedRelationshipSourceIds
                 });
                 if (result.record) {
@@ -4207,9 +4263,15 @@ async function recordNarrativeStory({ workspaceId, originId, modelCalls = null }
         }
     }
     })();
+    const storyDrain = drainApplyEverythingForWorkspace(workspaceId, originId);
+    redirectApplyEverythingHandoff({ narrativeIntroductions, allowedEntityIds, actorIds }, storyDrain.merges);
+    refreshWorkflowChanges(changes, storyDrain.changes);
     const maintenance = handoff.maintenance
         ? await maintainEndedScene({ workspaceId, originId, maintenance: handoff.maintenance, role, modelCalls })
         : null;
+    const finalDrain = drainApplyEverythingForWorkspace(workspaceId, originId);
+    redirectApplyEverythingHandoff({ narrativeIntroductions, allowedEntityIds, actorIds }, finalDrain.merges);
+    refreshWorkflowChanges(changes, finalDrain.changes);
     const inputTokens = estimateTokens(systemPrompt) + estimateTokens(payload) + (maintenance?.usage.input || 0);
     const outputTokens = primaryOutputTokens + (maintenance?.usage.output || 0);
     const elapsedMs = Date.now() - startedAt;
@@ -4430,7 +4492,8 @@ async function tidyEndedScene({ workspaceId, originId, maintenance, role, modelC
                 operations
             },
             allowedEntityIds: new Set(db.prepare("SELECT id FROM entities WHERE workspaceId = ? AND status != 'proposed'").all(workspaceId).map(row => row.id)),
-            updatePolicy: settings.defaultUpdatePolicy
+            updatePolicy: settings.defaultUpdatePolicy,
+            autoApplyAll: settings.autoApplyAll
         });
         if (outcome.record) {
             result.settled = operations.filter(operation => operation.type === 'end').length;
@@ -4560,6 +4623,8 @@ async function settleSceneGrowth({ workspaceId, originId, reason, holderIds = []
     const changes = proposeGrowthChanges({
         workspaceId, provenanceId: originId, proposals, progression, skillSystem, progressionContext, skillsContext
     });
+    const growthDrain = drainApplyEverythingForWorkspace(workspaceId, originId);
+    refreshWorkflowChanges(changes, growthDrain.changes);
     ledger.record(workspaceId, originId, { reason, turnCount: turns.length, proposalCount: changes.length });
     return {
         turns: turns.length,
@@ -4631,7 +4696,10 @@ async function closeRoleplayScene(workspaceId) {
     const originId = ledger.latestReplyId(workspaceId);
     if (!originId) return { success: false, error: 'There is no reply to close the scene on.' };
     closeScenarioOpening(db, workspaceId, originId);
-    if (ledger.isSettled(workspaceId, originId)) return { success: true, alreadyClosed: true };
+    if (ledger.isSettled(workspaceId, originId)) {
+        drainApplyEverythingForWorkspace(workspaceId, originId);
+        return { success: true, alreadyClosed: true };
+    }
     const role = resolveAiEngineRole(ROLE_IDS.NARRATIVE_STORY);
     if (!role.executor) return { success: false, error: role.error || 'No model records the story.' };
     const scene = new RoleplaySystem(db).getScene(workspaceId);
@@ -4642,6 +4710,7 @@ async function closeRoleplayScene(workspaceId) {
         maintenance: { reason: 'closed-by-hand', minutes: 0, locationId: scene?.locationId || null, holderIds },
         role
     });
+    drainApplyEverythingForWorkspace(workspaceId, originId);
     return { success: true, turns: result.growth?.turns ?? 0, proposals: result.growth?.proposals ?? 0 };
 }
 
@@ -6420,6 +6489,7 @@ async function submitEntityNarrativeSuggestions({ workspaceId, entity, changes, 
             originType: 'worldbuild-update',
             promptVersion: 'entity-update-v3',
             forceReview: true,
+            autoApplyAll: new RoleplaySystem(db).getSettings(workspaceId).autoApplyAll,
             allowedEntityIds,
             event: {
                 type: 'custom',
@@ -9947,6 +10017,8 @@ ${isRoleplay ? `${inContextLine}- PERSPECTIVE: lookup_entity returns what the na
 
 module.exports = {
     runWorkflow,
+    updateRoleplayStateWithSystemAi,
+    redirectApplyEverythingHandoff,
     closeRoleplayScene,
     roleplayClockLabel,
     executeAgenticRagLoop,
