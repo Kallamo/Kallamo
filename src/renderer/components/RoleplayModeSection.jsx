@@ -7,9 +7,10 @@ import { ConfigSection } from '../features/configuration/ConfigParts';
 import SceneBlock from '../features/configuration/roleplay/SceneBlock';
 import NarrativeStateSection from '../features/configuration/roleplay/NarrativeStateSection';
 import CleanupDialog from '../features/configuration/roleplay/CleanupDialog';
-import { skillChangeItems } from '../features/roleplay/changeKinds';
+import { conditionChangeItems, skillChangeItems } from '../features/roleplay/changeKinds';
+import { effectivePolicy, policySelection } from '../features/configuration/roleplay/policy-mode';
 
-const EMPTY_SETTINGS = { playerEntityId: null, locationEntityId: null, activeSceneId: null, scenarioName: '', scenarioSummary: '', defaultUpdatePolicy: 'review', entityCreation: {} };
+const EMPTY_SETTINGS = { playerEntityId: null, locationEntityId: null, activeSceneId: null, scenarioName: '', scenarioSummary: '', defaultUpdatePolicy: 'review', autoApplyAll: false, entityCreation: {} };
 const EMPTY_SCENE = { locationId: null, participantIds: [], possibleObserverIds: [], nearbyIds: [], objectIds: [] };
 const EMPTY_PROGRESSION = { mode: 'off', members: [], progressingIds: [], playerEntityId: null, config: { policy: 'review', xp: { firstGoal: 1000, growth: 'add', growthAmount: 500, maxLevel: null, guidance: '', aiOnlyAdds: true }, attributes: { aiRaises: true, aiLowers: false, guidance: '' } } };
 const JOB_STALE_AFTER = 120000;
@@ -21,7 +22,8 @@ const RESOLVERS = {
   inventory: 'resolveRoleplayInventoryChange',
   resource: 'resolveRoleplayResourceChange',
   progress: 'resolveRoleplayProgressChange',
-  skill: 'resolveRoleplaySkillChange'
+  skill: 'resolveRoleplaySkillChange',
+  condition: 'resolveRoleplayConditionChange'
 };
 
 const isPending = change => change.status === 'pending' || change.status === 'proposed' || change.status === 'conflicting';
@@ -115,7 +117,8 @@ export default function RoleplayModeSection({ workspaceId, api, showToast, regis
       ...(config.inventoryChanges || []).map(change => ({ ...change, kind: 'inventory' })),
       ...(config.changes || []).map(change => ({ ...change, kind: 'resource', definitionName: definitionNames.get(change.definitionId) })),
       ...(config.progressChanges || []).map(change => ({ ...change, kind: 'progress', progressKind: change.kind, traitName: traitNames.get(change.traitId) })),
-      ...skillChangeItems(config)
+      ...skillChangeItems(config),
+      ...conditionChangeItems(config)
     ];
     const done = all.filter(change => {
       if (change.kind === 'narrative') return change.status === 'approved';
@@ -160,6 +163,7 @@ export default function RoleplayModeSection({ workspaceId, api, showToast, regis
       return;
     }
     setSettings(result.settings);
+    await load();
     announce();
   };
   const saveScene = async patch => {
@@ -321,8 +325,14 @@ export default function RoleplayModeSection({ workspaceId, api, showToast, regis
         <>
           <NarrativeStateSection
             sectionRef={registerSection?.('narrative-state')}
-            policy={settings.defaultUpdatePolicy}
-            onPolicy={policy => saveSettings({ defaultUpdatePolicy: policy })}
+            policy={effectivePolicy(settings.defaultUpdatePolicy, settings.autoApplyAll)}
+            autoApplyAll={settings.autoApplyAll}
+            onPolicy={mode => {
+              const selection = policySelection(settings.defaultUpdatePolicy, settings.autoApplyAll, mode);
+              saveSettings(selection.autoApplyAll
+                ? { autoApplyAll: true }
+                : { autoApplyAll: false, defaultUpdatePolicy: selection.storedPolicy });
+            }}
             creation={settings.entityCreation}
             onCreation={entityCreation => saveSettings({ entityCreation })}
             pending={pending}

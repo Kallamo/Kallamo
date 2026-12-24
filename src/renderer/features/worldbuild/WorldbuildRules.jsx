@@ -94,6 +94,12 @@ export default function WorldbuildRules({ workspaceId, api: baseApi, showToast, 
   const progression = config?.progression || EMPTY_PROGRESSION;
   const skills = config?.skills || EMPTY_SKILLS;
   const conditions = config?.conditions || EMPTY_CONDITIONS;
+  const autoApplyAll = config?.settings?.autoApplyAll === true;
+  const changeAutoApplyAll = async value => {
+    const result = await api.saveRoleplaySettings(workspaceId, { autoApplyAll: value });
+    if (!result?.success) return showToast(result?.error || 'Could not save the AI policy.', 'error');
+    await changed();
+  };
 
   return (
     <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
@@ -136,6 +142,8 @@ export default function WorldbuildRules({ workspaceId, api: baseApi, showToast, 
             names={names}
             levels={progression.mode === 'levels'}
             defaultPolicy={config.settings?.defaultUpdatePolicy || 'review'}
+            autoApplyAll={autoApplyAll}
+            onAutoApplyAll={changeAutoApplyAll}
             onChanged={changed}
           />
         ) : tab === 'progression' ? (
@@ -149,6 +157,8 @@ export default function WorldbuildRules({ workspaceId, api: baseApi, showToast, 
             definitions={definitions}
             groups={groups}
             names={names}
+            autoApplyAll={autoApplyAll}
+            onAutoApplyAll={changeAutoApplyAll}
             onChanged={changed}
           />
         ) : tab === 'skills' ? (
@@ -161,6 +171,8 @@ export default function WorldbuildRules({ workspaceId, api: baseApi, showToast, 
             changes={config.skillChanges || []}
             groups={groups}
             names={names}
+            autoApplyAll={autoApplyAll}
+            onAutoApplyAll={changeAutoApplyAll}
             onChanged={changed}
           />
         ) : tab === 'conditions' ? (
@@ -173,6 +185,8 @@ export default function WorldbuildRules({ workspaceId, api: baseApi, showToast, 
             changes={config.conditionChanges || []}
             definitions={definitions}
             names={names}
+            autoApplyAll={autoApplyAll}
+            onAutoApplyAll={changeAutoApplyAll}
             onChanged={changed}
           />
         ) : (

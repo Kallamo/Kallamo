@@ -11,7 +11,8 @@ import SegmentedControl from '../../../components/ui/SegmentedControl';
 import { Menu, MenuItem, MenuSeparator } from '../../../components/ui/Menu';
 import { meta } from '../../worldbuild/worldbuildConfig';
 import { DialogFooter, DialogLabel, EmptyRules, Help, RuleToken, formatNumber } from '../ConfigParts';
-import { AiCheck, AiLane, AiPolicyPart, AiRulesPart, RulesCard, RulesIntro } from './RulesParts';
+import { AiCheck, AiLane, AiPolicyPart, AiRulesPart, RulesCard, RulesIntro, POLICY_OPTIONS } from './RulesParts';
+import { APPLY_EVERYTHING, effectivePolicy } from './policy-mode';
 import ResizableTextarea from '../../../components/ui/ResizableTextarea';
 
 const GROWTH_OPTIONS = [
@@ -19,12 +20,6 @@ const GROWTH_OPTIONS = [
   { value: 'add', label: 'Needs more by' },
   { value: 'multiply', label: 'Multiplies by' }
 ];
-const POLICY_OPTIONS = [
-  { value: 'manual', label: 'Manual' },
-  { value: 'review', label: 'Review' },
-  { value: 'automatic', label: 'Automatic' }
-];
-
 const grow = (first, growth, amount, steps) => {
   if (growth === 'add') return Math.max(1, Math.round(first + amount * steps));
   if (growth === 'multiply') return Math.max(1, Math.round(first * Math.pow(Math.max(1, amount), steps)));
@@ -37,7 +32,7 @@ function xpExample(xp) {
 }
 
 /** How characters grow: one style per campaign, who grows, and the rules the AI follows. */
-export default function ProgressionSection({ workspaceId, api, showToast, progression, traits, groups, names, onChanged }) {
+export default function ProgressionSection({ workspaceId, api, showToast, progression, traits, groups, names, onChanged, autoApplyAll = false, onAutoApplyAll }) {
   const [config, setConfigState] = useState(progression.config);
   const configRef = useRef(progression.config);
   const setConfig = next => {
@@ -101,7 +96,9 @@ export default function ProgressionSection({ workspaceId, api, showToast, progre
       ) : (
         <>
           <AiLane
-            policy={config.policy}
+            policy={effectivePolicy(config.policy, autoApplyAll)}
+            autoApplyAll={autoApplyAll}
+            onAutoApplyAll={onAutoApplyAll}
             onPolicy={policy => saveConfig({ policy })}
             perms={[
               { on: true, label: 'Adds XP' },
@@ -110,7 +107,7 @@ export default function ProgressionSection({ workspaceId, api, showToast, progre
               { on: config.attributes.aiLowers, label: 'Lowers attributes' }
             ]}
           >
-            <AiPolicyPart value={config.policy} onChange={policy => saveConfig({ policy })} />
+            <AiPolicyPart value={config.policy} autoApplyAll={autoApplyAll} onAutoApplyAll={onAutoApplyAll} onChange={policy => saveConfig({ policy })} />
             <AiRulesPart title="The AI may">
               <AiCheck checked={!config.xp.aiOnlyAdds} onChange={value => saveConfig({ xp: { ...config.xp, aiOnlyAdds: !value } })} label="Take XP away" help="Off, it only adds. You can still take XP on the sheet." />
               <AiCheck checked={config.attributes.aiRaises} onChange={aiRaises => saveConfig({ attributes: { ...config.attributes, aiRaises } })} label="Raise attributes" help="Training, a hard-won fight, a new level. One point at a time, and it says why." />
@@ -364,14 +361,18 @@ export function CheckRow({ checked, onChange, label, help }) {
   );
 }
 
-export function PolicyBlock({ label, help, value, onChange }) {
+export function PolicyBlock({ label, help, value, onChange, autoApplyAll = false, onAutoApplyAll }) {
   return (
     <div className="flex flex-wrap items-center gap-3 border-t border-border-subtle pt-5">
       <span className="min-w-[14rem] flex-1">
         <span className="block text-[0.8125rem] font-semibold text-text-secondary">{label}</span>
         <Help>{help}</Help>
       </span>
-      <SegmentedControl label={label} value={value} onChange={onChange} options={POLICY_OPTIONS} />
+      <SegmentedControl label={label} value={effectivePolicy(value, autoApplyAll)} onChange={async selected => {
+        if (selected === APPLY_EVERYTHING) return onAutoApplyAll?.(true);
+        if (autoApplyAll) await onAutoApplyAll?.(false);
+        onChange(selected);
+      }} options={POLICY_OPTIONS} />
     </div>
   );
 }

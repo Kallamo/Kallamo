@@ -37,7 +37,7 @@ export const CREATION_GROUPS = [
 ];
 
 /** Off, Review or Automatic for each kind of thing a scene can bring into the world. */
-export default function EntityCreationDialog({ value, updatePolicy, onSave, onClose }) {
+export default function EntityCreationDialog({ value, updatePolicy, autoApplyAll = false, onSave, onClose }) {
   const [policy, setPolicy] = useState(() => normalizeEntityCreationPolicy(value));
   const change = (kind, mode) => {
     const next = { ...policy, [kind]: mode };
@@ -88,6 +88,7 @@ export default function EntityCreationDialog({ value, updatePolicy, onSave, onCl
         <p className="shrink-0 text-xs leading-relaxed text-text-subtle">
           Spots and places are only made inside one that exists.
           {updatePolicy === 'review' && ' While changes are set to Review everything, Automatic ones wait for you too.'}
+          {updatePolicy === 'apply-everything' && ' Apply Everything treats Review and Automatic creation modes alike. Off remains Off.'}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2 border-t border-border-subtle px-6 py-3.5">

@@ -9,6 +9,7 @@ import { Menu, MenuItem, MenuSeparator } from '../../../components/ui/Menu';
 import { DialogFooter, DialogLabel, EmptyRules, Help } from '../ConfigParts';
 import { AiCheck, AiLane, AiPolicyPart, AiRulesPart, RulesCard, RulesIntro } from './RulesParts';
 import { WhoProgresses } from './ProgressionSection';
+import { effectivePolicy } from './policy-mode';
 import ResizableTextarea from '../../../components/ui/ResizableTextarea';
 
 const NO_PARENT = '__none';
@@ -27,7 +28,7 @@ const LEARN_WORDING = {
  * What characters can be good at, apart from levels: a catalog of skills with optional
  * sub-skills, the world's rank ladder, who the AI may teach, and how far it may go.
  */
-export default function SkillsSection({ workspaceId, api, showToast, skills, changes, groups, names, onChanged }) {
+export default function SkillsSection({ workspaceId, api, showToast, skills, changes, groups, names, onChanged, autoApplyAll = false, onAutoApplyAll }) {
   const [config, setConfigState] = useState(skills.config);
   const configRef = useRef(skills.config);
   const setConfig = next => {
@@ -100,7 +101,9 @@ export default function SkillsSection({ workspaceId, api, showToast, skills, cha
       ) : (
         <>
           <AiLane
-            policy={config.policy}
+            policy={effectivePolicy(config.policy, autoApplyAll)}
+            autoApplyAll={autoApplyAll}
+            onAutoApplyAll={onAutoApplyAll}
             onPolicy={policy => saveConfig({ policy })}
             perms={[
               { on: config.aiAssigns, label: 'Gives skills' },
@@ -109,7 +112,7 @@ export default function SkillsSection({ workspaceId, api, showToast, skills, cha
               { on: config.aiCreates, label: 'Proposes new' }
             ]}
           >
-            <AiPolicyPart value={config.policy} onChange={policy => saveConfig({ policy })} />
+            <AiPolicyPart value={config.policy} autoApplyAll={autoApplyAll} onAutoApplyAll={onAutoApplyAll} onChange={policy => saveConfig({ policy })} />
             <AiRulesPart title="The AI may">
               <AiCheck checked={config.aiAssigns} onChange={aiAssigns => saveConfig({ aiAssigns })} label="Give skills from this list" help="When the story shows them being taught or practising until it takes." />
               <AiCheck checked={config.aiRaises} onChange={aiRaises => saveConfig({ aiRaises })} label="Raise ranks" help="Only for a milestone the scene shows. One rank at a time." />

@@ -8,11 +8,13 @@ import { ConfigSection, Help, formatSigned } from '../ConfigParts';
 import { describeConditionChange, describeSkillChange, entityChangeLabel, kindOf, narrativeEventLabel, startingProfileText } from '../../roleplay/changeKinds';
 import { locationSizeLabel } from '../../../../shared/location-sizes';
 import SEEDED_BY from '../../../../shared/seed-provenance.json';
+import { APPLY_EVERYTHING } from './policy-mode';
 
 const POLICIES = [
   { value: 'manual', title: 'Manual', description: 'The AI never changes the record. Only you do.' },
   { value: 'review', title: 'Review everything', description: 'Every AI change waits here for your approval.' },
-  { value: 'automatic', title: 'Automatic', description: 'Clear changes apply right away. Unclear ones wait here.' }
+  { value: 'automatic', title: 'Automatic', description: 'Clear changes apply right away. Unclear ones wait here.' },
+  { value: APPLY_EVERYTHING, title: 'Apply everything', description: 'Every valid AI change applies automatically while capability limits remain.' }
 ];
 const GROUP_ORDER = ['entity', 'narrative', 'scene', 'inventory', 'resource', 'progress', 'skill'];
 const RECENT_STEP = 5;
@@ -35,7 +37,7 @@ function KindFilter({ kinds, items, value, onChange, label }) {
  * first, then the rule, then the queue; housekeeping and cost close the section.
  */
 export default function NarrativeStateSection({
-  sectionRef, policy, onPolicy, creation, onCreation, pending, recent, problems, updating, metrics, names,
+  sectionRef, policy, onPolicy, autoApplyAll = false, creation, onCreation, pending, recent, problems, updating, metrics, names,
   onResolve, onResolveMany, onReprocess, onTidy, tidyBusy
 }) {
   const [recentLimit, setRecentLimit] = useState(RECENT_STEP);
@@ -108,10 +110,12 @@ export default function NarrativeStateSection({
           <Help>
             {policy === 'manual'
               ? 'Only you change the record, on the sheets and in the chat panel. Rules exceptions are paused.'
-              : policy === 'review' ? 'Review: every AI change waits here.' : 'Automatic: clear changes apply at once; unclear ones wait here.'}
+              : policy === 'review' ? 'Review: every AI change waits here.'
+              : policy === APPLY_EVERYTHING ? 'Apply everything: every valid AI change applies automatically. Capability limits and locked sheets still apply.'
+              : 'Automatic: clear changes apply at once; unclear ones wait here.'}
           </Help>
         </div>
-        {creationOpen && <EntityCreationDialog value={creation} updatePolicy={policy} onSave={onCreation} onClose={() => setCreationOpen(false)} />}
+        {creationOpen && <EntityCreationDialog value={creation} updatePolicy={policy} autoApplyAll={autoApplyAll} onSave={onCreation} onClose={() => setCreationOpen(false)} />}
 
         <div>
           <div className="mb-2.5 flex flex-wrap items-center gap-2.5">

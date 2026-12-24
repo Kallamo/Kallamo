@@ -7,14 +7,21 @@ import SegmentedControl from '../../../components/ui/SegmentedControl';
 import Toggle from '../../../components/ui/Toggle';
 import { Menu, MenuItem } from '../../../components/ui/Menu';
 import { Help } from '../ConfigParts';
+import { APPLY_EVERYTHING, POLICY_LABEL, POLICY_OPTIONS, effectivePolicy } from './policy-mode';
 
-export const POLICY_LABEL = { manual: 'Manual', review: 'Review', automatic: 'Automatic', mixed: 'Mixed' };
+export { POLICY_LABEL, POLICY_OPTIONS } from './policy-mode';
 const POLICY_HELP = {
   manual: 'The AI changes nothing here. You change it on the sheet.',
   review: 'Each change shows in Narrative State before it counts.',
-  automatic: 'Changes count at once. Narrative State still lists them.'
+  automatic: 'Changes count at once. Narrative State still lists them.',
+  [APPLY_EVERYTHING]: 'Valid AI changes apply automatically. Capability limits and locked sheets still apply.'
 };
-export const POLICY_OPTIONS = ['manual', 'review', 'automatic'].map(value => ({ value, label: POLICY_LABEL[value] }));
+
+async function selectPolicy(value, autoApplyAll, onPolicy, onAutoApplyAll) {
+  if (value === APPLY_EVERYTHING) return onAutoApplyAll?.(true);
+  if (autoApplyAll) await onAutoApplyAll?.(false);
+  onPolicy(value);
+}
 
 /** The head of a rules tab: what it is, an optional on/off, and its main action. */
 export function RulesIntro({ title, text, enabled, onToggle, action = null }) {
@@ -39,12 +46,12 @@ export function RulesIntro({ title, text, enabled, onToggle, action = null }) {
  * One line that says what the AI may do in this tab: how changes are applied, each permission
  * as a token, and the full rules a click away. The tab's body stays about the world itself.
  */
-export function AiLane({ policy, onPolicy, perms = [], note = null, rulesLabel = 'Rules for the AI', children = null }) {
+export function AiLane({ policy, onPolicy, autoApplyAll = false, onAutoApplyAll, perms = [], note = null, rulesLabel = 'Rules for the AI', children = null }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const menuRef = useRef(null);
   const rulesRef = useRef(null);
-  const manual = policy === 'manual';
+  const manual = !autoApplyAll && policy === 'manual';
   const shown = manual ? [{ on: false, label: 'Changes nothing' }] : perms;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2.5 rounded-card border border-border-subtle bg-tint/[0.025] px-3 py-2.5">
@@ -58,7 +65,7 @@ export function AiLane({ policy, onPolicy, perms = [], note = null, rulesLabel =
           </Button>
           <Menu anchorRef={menuRef} open={menuOpen} onClose={() => setMenuOpen(false)} label="How changes are applied" align="left" className="w-72">
             {POLICY_OPTIONS.map(option => (
-              <MenuItem key={option.value} label={option.label} description={POLICY_HELP[option.value]} checked={policy === option.value} onSelect={() => { setMenuOpen(false); onPolicy(option.value); }} />
+              <MenuItem key={option.value} label={option.label} description={POLICY_HELP[option.value]} checked={policy === option.value} onSelect={async () => { setMenuOpen(false); await selectPolicy(option.value, autoApplyAll, onPolicy, onAutoApplyAll); }} />
             ))}
           </Menu>
         </>
@@ -94,11 +101,11 @@ export function AiRulesPart({ title, aside = null, children }) {
   );
 }
 
-export function AiPolicyPart({ value, onChange }) {
+export function AiPolicyPart({ value, onChange, autoApplyAll = false, onAutoApplyAll }) {
   return (
     <AiRulesPart title="How changes are applied">
-      <SegmentedControl className="self-start" label="How changes are applied" value={value} onChange={onChange} options={POLICY_OPTIONS} />
-      <Help>{POLICY_HELP[value] || ''}</Help>
+      <SegmentedControl className="self-start" label="How changes are applied" value={effectivePolicy(value, autoApplyAll)} onChange={selected => selectPolicy(selected, autoApplyAll, onChange, onAutoApplyAll)} options={POLICY_OPTIONS} />
+      <Help>{POLICY_HELP[effectivePolicy(value, autoApplyAll)] || ''}</Help>
     </AiRulesPart>
   );
 }

@@ -12,6 +12,7 @@ import { ChevronDown, Clock3, Gauge, Moon, Plus, RefreshCw, Sparkles, TrendingUp
 import { meta } from '../../worldbuild/worldbuildConfig';
 import { DialogFooter, DialogLabel, DialogSection, Help, ReasonInput, formatNumber, formatSigned } from '../ConfigParts';
 import { POLICY_LABEL, POLICY_OPTIONS } from './RulesParts';
+import { effectivePolicy, policySelection } from './policy-mode';
 import ResizableTextarea from '../../../components/ui/ResizableTextarea';
 
 export const EMPTY_RESOURCE = {
@@ -28,7 +29,7 @@ const blankToNull = value => (value === '' || value === null || value === undefi
  * Create or edit what a resource is and how it moves. Who holds it, with their own base and
  * adjustments, has its own dialog so this one never changes height.
  */
-export default function ResourceModal({ initial, levels = false, onCancel, onSave }) {
+export default function ResourceModal({ initial, levels = false, onCancel, onSave, autoApplyAll = false, onAutoApplyAll }) {
   const [draft, setDraft] = useState(() => ({ ...EMPTY_RESOURCE, ...initial }));
   const [saving, setSaving] = useState(false);
   // A rule shows as a row to fill only once it is added, so a new resource opens short.
@@ -42,7 +43,9 @@ export default function ResourceModal({ initial, levels = false, onCancel, onSav
   const formId = useId();
   const set = patch => setDraft(current => ({ ...current, ...patch }));
   const editing = Boolean(initial?.id);
-  const manual = draft.updatePolicy === 'manual';
+  const storedManual = draft.updatePolicy === 'manual';
+  const aiManual = storedManual && !autoApplyAll;
+  const shownPolicy = effectivePolicy(draft.updatePolicy, autoApplyAll);
   const rangeValid = Number(draft.maximum) > Number(draft.minimum);
   const hint = !draft.name.trim() ? (editing ? 'Name it to save.' : 'Name it to create.') : !rangeValid ? 'The lowest value must be below the highest.' : '';
 
@@ -70,7 +73,7 @@ export default function ResourceModal({ initial, levels = false, onCancel, onSav
         restRate: rules.has('rest') ? Math.max(0, Number(draft.restRate) || 0) : 0,
         growthPerLevel: rules.has('level') ? Number(draft.growthPerLevel) || 0 : 0,
         refillOnLevelUp: rules.has('level') && Boolean(draft.refillOnLevelUp),
-        aiChangesMaximum: draft.aiChangesMaximum && !manual
+        aiChangesMaximum: draft.aiChangesMaximum && !aiManual
       });
     } finally {
       setSaving(false);
@@ -182,10 +185,18 @@ export default function ResourceModal({ initial, levels = false, onCancel, onSav
             aside={(
               <>
                 <Button ref={policyRef} type="button" variant="subtle" size="sm" aria-haspopup="menu" aria-expanded={policyOpen} onClick={() => setPolicyOpen(value => !value)}>
-                  AI: {POLICY_LABEL[draft.updatePolicy]}<ChevronDown aria-hidden="true" className="ml-1 h-3.5 w-3.5" />
+                  AI: {POLICY_LABEL[shownPolicy]}<ChevronDown aria-hidden="true" className="ml-1 h-3.5 w-3.5" />
                 </Button>
                 <Menu anchorRef={policyRef} open={policyOpen} onClose={() => setPolicyOpen(false)} label="How the AI changes it" className="w-56">
-                  {POLICY_OPTIONS.map(option => <MenuItem key={option.value} label={option.label} checked={draft.updatePolicy === option.value} onSelect={() => { setPolicyOpen(false); set({ updatePolicy: option.value }); }} />)}
+                  {POLICY_OPTIONS.map(option => <MenuItem key={option.value} label={option.label} checked={shownPolicy === option.value} onSelect={() => {
+                    setPolicyOpen(false);
+                    const selection = policySelection(draft.updatePolicy, autoApplyAll, option.value);
+                    if (selection.autoApplyAll) onAutoApplyAll?.(true);
+                    else {
+                      if (autoApplyAll) onAutoApplyAll?.(false);
+                      set({ updatePolicy: selection.storedPolicy });
+                    }
+                  }} />)}
                 </Menu>
               </>
             )}
@@ -198,7 +209,7 @@ export default function ResourceModal({ initial, levels = false, onCancel, onSav
               <DialogLabel htmlFor={`${formId}-lowest`}>At the lowest</DialogLabel>
               <input id={`${formId}-lowest`} className="field-input h-10 px-3 text-sm" value={draft.lowestEffect || ''} onChange={event => set({ lowestEffect: event.target.value })} placeholder="Unconscious. Cannot act until someone helps." />
             </div>
-            {manual ? (
+            {shownPolicy === 'manual' ? (
               <Help>Manual keeps the AI away from it. You change it on the sheet.</Help>
             ) : (
               <div className="flex flex-col gap-2.5 rounded-card border border-border-subtle bg-tint/[0.02] p-3">

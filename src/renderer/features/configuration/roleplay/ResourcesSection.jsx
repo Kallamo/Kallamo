@@ -8,6 +8,7 @@ import { Menu, MenuItem, MenuSeparator } from '../../../components/ui/Menu';
 import { ColorMark, EmptyRules, Help, RuleToken, formatNumber, formatSigned } from '../ConfigParts';
 import ResourceModal, { EMPTY_RESOURCE, HoldersModal } from './ResourceModal';
 import { AiLane, AiRulesPart, POLICY_LABEL, POLICY_OPTIONS, RulesIntro } from './RulesParts';
+import { effectivePolicy, policySelection } from './policy-mode';
 
 export function describeRange(definition, levels = false) {
   const unit = definition.unit ? ` ${definition.unit}` : '';
@@ -38,7 +39,7 @@ const mostCommon = values => {
 };
 
 /** The world's resources and who holds them. Each character's current values live on their sheet. */
-export default function ResourcesSection({ workspaceId, api, showToast, definitions, assignments, groups, names, levels = false, defaultPolicy = 'review', onChanged }) {
+export default function ResourcesSection({ workspaceId, api, showToast, definitions, assignments, groups, names, levels = false, defaultPolicy = 'review', onChanged, autoApplyAll = false, onAutoApplyAll }) {
   const [editing, setEditing] = useState(null);
   const [holdersOf, setHoldersOf] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -105,7 +106,7 @@ export default function ResourcesSection({ workspaceId, api, showToast, definiti
 
   const common = mostCommon(definitions.map(definition => definition.updatePolicy || 'review')) || defaultPolicy;
   const exceptions = definitions.filter(definition => (definition.updatePolicy || 'review') !== common);
-  const anyActive = definitions.some(definition => definition.updatePolicy !== 'manual');
+  const anyActive = autoApplyAll || definitions.some(definition => definition.updatePolicy !== 'manual');
 
   return (
     <section aria-label="Resources">
@@ -116,7 +117,9 @@ export default function ResourcesSection({ workspaceId, api, showToast, definiti
       />
       {definitions.length > 0 && (
         <AiLane
-          policy={common}
+          policy={effectivePolicy(common, autoApplyAll)}
+          autoApplyAll={autoApplyAll}
+          onAutoApplyAll={onAutoApplyAll}
           onPolicy={setAllPolicies}
           perms={[
             { on: anyActive, label: 'Changes values' },
@@ -130,7 +133,15 @@ export default function ResourcesSection({ workspaceId, api, showToast, definiti
                 <div key={definition.id} className="flex items-center gap-2.5">
                   <ColorMark icon={Gauge} color={definition.color} size="h-6 w-6" />
                   <span className="min-w-0 flex-1 truncate text-[0.8125rem] text-text-primary">{definition.name}</span>
-                  <SegmentedControl className="!flex-nowrap" label={`How the AI changes ${definition.name}`} value={definition.updatePolicy || 'review'} onChange={async value => { await setPolicy(definition, value); await onChanged(); }} options={POLICY_OPTIONS} />
+                  <SegmentedControl className="!flex-nowrap" label={`How the AI changes ${definition.name}`} value={effectivePolicy(definition.updatePolicy || 'review', autoApplyAll)} onChange={async value => {
+                    const selection = policySelection(definition.updatePolicy || 'review', autoApplyAll, value);
+                    if (selection.autoApplyAll) await onAutoApplyAll?.(true);
+                    else {
+                      if (autoApplyAll) await onAutoApplyAll?.(false);
+                      await setPolicy(definition, selection.storedPolicy);
+                    }
+                    await onChanged();
+                  }} options={POLICY_OPTIONS} />
                 </div>
               ))}
             </div>
@@ -150,6 +161,7 @@ export default function ResourcesSection({ workspaceId, api, showToast, definiti
               holders={assignments.filter(item => item.definitionId === definition.id)}
               levels={levels}
               common={common}
+              autoApplyAll={autoApplyAll}
               onEdit={() => setEditing(definition)}
               onHolders={() => setHoldersOf(definition)}
               onDelete={() => setDeleting(definition)}
@@ -165,7 +177,7 @@ export default function ResourcesSection({ workspaceId, api, showToast, definiti
         <EmptyRules icon={Gauge} title="No resources yet" text="Add Health, Stamina, Mana or anything the story should count." action={<Button variant="primary" size="sm" icon={Plus} onClick={startNew}>New resource</Button>} />
       )}
 
-      {editing && <ResourceModal initial={editing} levels={levels} onCancel={() => setEditing(null)} onSave={saveFromEditor} />}
+      {editing && <ResourceModal initial={editing} levels={levels} autoApplyAll={autoApplyAll} onAutoApplyAll={onAutoApplyAll} onCancel={() => setEditing(null)} onSave={saveFromEditor} />}
       {holdersOf && <HoldersModal definition={holdersOf} levels={levels} workspaceId={workspaceId} api={api} groups={groups} onCancel={() => setHoldersOf(null)} onSave={save} />}
       {deleting && (
         <ConfirmDialog
@@ -183,7 +195,7 @@ export default function ResourcesSection({ workspaceId, api, showToast, definiti
   );
 }
 
-function ResourceTile({ definition, holders, levels, common, onEdit, onHolders, onDelete, names }) {
+function ResourceTile({ definition, holders, levels, common, autoApplyAll = false, onEdit, onHolders, onDelete, names }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
   const chosen = definition.scope === 'chosen';
@@ -226,7 +238,7 @@ function ResourceTile({ definition, holders, levels, common, onEdit, onHolders, 
       </p>
       <div className="mr-1.5 flex flex-wrap gap-1.5">
         {resourceTokens(definition, levels).map(token => <RuleToken key={token.key} icon={token.icon} tooltip={token.tooltip} className={token.className}>{token.text}</RuleToken>)}
-        {policy !== common && <RuleToken icon={Sparkles} tooltip="How the AI changes it, unlike the rest">{POLICY_LABEL[policy]}</RuleToken>}
+        {policy !== common && <RuleToken icon={Sparkles} tooltip="How the AI changes it, unlike the rest">{POLICY_LABEL[effectivePolicy(policy, autoApplyAll)]}</RuleToken>}
       </div>
     </article>
   );

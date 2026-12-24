@@ -12,6 +12,7 @@ import { Menu, MenuItem, MenuSeparator } from '../../../components/ui/Menu';
 import ResizableTextarea from '../../../components/ui/ResizableTextarea';
 import { ColorMark, DialogFooter, DialogLabel, DialogSection, EmptyRules, Help, RuleToken } from '../ConfigParts';
 import { AiCheck, AiLane, AiPolicyPart, AiRulesPart, ProposedActions, RulesIntro } from './RulesParts';
+import { effectivePolicy } from './policy-mode';
 
 const EMPTY_CONDITION = {
   name: '', description: '', color: '#a855f7', durationMinutes: null, sleepMinutes: null, restMinutes: null,
@@ -62,7 +63,7 @@ function formatNumber(value) {
  * What can happen to a character for a while: bleeding, a curse, an overload. Each says what it
  * does and how it ends; the clock, sleep and a resource's line end most of them on their own.
  */
-export default function ConditionsSection({ workspaceId, api, showToast, conditions, changes, definitions, names, onChanged }) {
+export default function ConditionsSection({ workspaceId, api, showToast, conditions, changes, definitions, names, onChanged, autoApplyAll = false, onAutoApplyAll }) {
   const [draft, setDraft] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const catalog = conditions.catalog || [];
@@ -111,12 +112,14 @@ export default function ConditionsSection({ workspaceId, api, showToast, conditi
       ) : (
         <>
           <AiLane
-            policy={conditions.updatePolicy}
+            policy={effectivePolicy(conditions.updatePolicy, autoApplyAll)}
+            autoApplyAll={autoApplyAll}
+            onAutoApplyAll={onAutoApplyAll}
             onPolicy={updatePolicy => persist({ updatePolicy })}
             perms={[{ on: true, label: 'Starts and ends them' }, { on: conditions.aiCreates, label: 'Proposes new' }]}
             note="Clock, sleep and resources always apply"
           >
-            <AiPolicyPart value={conditions.updatePolicy} onChange={updatePolicy => persist({ updatePolicy })} />
+            <AiPolicyPart value={conditions.updatePolicy} autoApplyAll={autoApplyAll} onAutoApplyAll={onAutoApplyAll} onChange={updatePolicy => persist({ updatePolicy })} />
             <AiRulesPart title="The AI may">
               <AiCheck checked={conditions.aiCreates} onChange={aiCreates => persist({ aiCreates })} label="Propose new conditions" help="When the story gives someone a lasting condition nothing here covers. Always waits for your review." />
               <Help>A condition tied to a resource, and one the clock or sleep ends, always applies on its own.</Help>
