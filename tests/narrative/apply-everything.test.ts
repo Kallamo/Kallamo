@@ -218,7 +218,7 @@ describe('Apply Everything mechanics', () => {
     progression.setMembers(WORKSPACE, [{ targetType: 'everyone', targetId: '' }]);
     const trait = progression.listTraits(WORKSPACE)[0]!;
     const input = { workspaceId: WORKSPACE, entityId: 'elias', source: 'ai' as const, provenanceId: 'turn-progress' };
-    expect(progression.proposeChange({ ...input, id: 'xp-add', kind: 'xp', delta: 100 }).status).toBe('applied');
+    expect(progression.proposeChange({ ...input, id: 'xp-add', kind: 'xp', delta: 100 })?.status).toBe('applied');
     expect(progression.proposeChange({ ...input, id: 'xp-drop', kind: 'xp', delta: -100 })).toBeNull();
     expect(progression.proposeChange({ ...input, id: 'attribute-raise', kind: 'attribute', traitId: trait.id, delta: 1 })).toBeNull();
     expect(progression.proposeChange({ ...input, id: 'attribute-lower', kind: 'attribute', traitId: trait.id, delta: -1 })).toBeNull();
