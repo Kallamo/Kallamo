@@ -184,7 +184,8 @@ export class NarrativeEntitySystem {
     }
     const established = effectiveProposal.decision === 'new' && effectiveProposal.identityEstablished;
     // A room or a scene's place is only created inside somewhere the world already has.
-    const homeless = effectiveProposal.type === 'Locations' && SCENE_LOCATION_SIZES.has(effectiveProposal.size ?? 'place') && !effectiveProposal.insideId;
+    const homeless = effectiveProposal.type === 'Locations' && SCENE_LOCATION_SIZES.has(effectiveProposal.size ?? 'place')
+      && (!effectiveProposal.insideId || (applyAll && !this.confirmedLocationContainer(workspaceId, effectiveProposal.insideId)));
     const canApply = (mode === 'auto' || applyAll)
       && established
       && (applyAll || effectiveProposal.confidence >= AUTO_CONFIDENCE)
@@ -419,7 +420,7 @@ export class NarrativeEntitySystem {
 
     const homeless = proposal.type === 'Locations'
       && SCENE_LOCATION_SIZES.has(proposal.size ?? 'place')
-      && !proposal.insideId;
+      && (!proposal.insideId || !this.confirmedLocationContainer(workspaceId, proposal.insideId));
     if (this.creationMode(settings.entityCreation, proposal) === 'off' || proposal.decision !== 'new' || homeless) {
       return { change: this.resolveChange(workspaceId, changeId, 'rejected') };
     }
@@ -880,6 +881,12 @@ export class NarrativeEntitySystem {
     if (proposal.type !== 'Locations' || !sceneLocationId) return proposal;
     const insideId = proposeLocationParent(proposal.size, loadLocationChain(this.db, workspaceId, sceneLocationId));
     return insideId ? { ...proposal, insideId } : proposal;
+  }
+
+  private confirmedLocationContainer(workspaceId: string, insideId: string): boolean {
+    return Boolean(this.db.prepare(`
+      SELECT id FROM entities WHERE workspaceId = ? AND id = ? AND type = 'Locations' AND status != 'proposed'
+    `).get(workspaceId, insideId));
   }
 
   // The container may have been deleted, merged away or left proposed since the turn; a stale

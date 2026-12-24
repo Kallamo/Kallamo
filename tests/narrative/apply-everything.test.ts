@@ -357,7 +357,15 @@ describe('Apply Everything entities', () => {
     roleplay.saveSettings(WORKSPACE, { entityCreation: { ...DEFAULT_ENTITY_CREATION_POLICY, places: 'auto' } });
     insertChange('homeless', null, proposal({ referenceId: 'new:place', name: 'Back Room', type: 'Locations', size: 'place' }));
     expect(system.applyEverythingChange(WORKSPACE, 'homeless', () => {}).change.status).toBe('rejected');
+    insertChange('missing-container', null, proposal({ referenceId: 'new:missing-place', name: 'Missing Room', type: 'Locations', size: 'place', insideId: 'missing' }));
+    expect(system.applyEverythingChange(WORKSPACE, 'missing-container', () => {}).change.status).toBe('rejected');
     expect(countEntities()).toBe(0);
+
+    insertEntity('gate', 'Gate', 'confirmed', 'Locations');
+    insertChange('valid-place', null, proposal({ referenceId: 'new:valid-place', name: 'Valid Room', type: 'Locations', size: 'place', insideId: 'gate' }));
+    expect(system.applyEverythingChange(WORKSPACE, 'valid-place', () => {}).change.status).toBe('applied');
+    expect(db.prepare("SELECT toId FROM entity_links WHERE fromId = ? AND relType = 'inside'").get((db.prepare("SELECT id FROM entities WHERE canonicalName = 'Valid Room'").get() as any).id))
+      .toEqual({ toId: 'gate' });
 
     insertEntity('hooded', 'The hooded stranger');
     insertEntity('selka', 'Selka Venn');
