@@ -2897,20 +2897,21 @@ function shouldPlanWorkspaceContext(chatId, includeChatContext) {
 }
 
 // What may be created is the workspace's creation policy; Review everything sends all of it to the user.
-function shouldProcessNarrativeEntityProposal(proposal, updatePolicy) {
-    return updatePolicy !== 'manual' && Boolean(proposal);
+function shouldProcessNarrativeEntityProposal(proposal, settings) {
+    return Boolean(proposal) && (settings.autoApplyAll || settings.defaultUpdatePolicy !== 'manual');
 }
 
 function entityCreationFor(settings) {
     const policy = settings.entityCreation || {};
-    if (settings.defaultUpdatePolicy !== 'review') return policy;
+    if (settings.autoApplyAll || settings.defaultUpdatePolicy !== 'review') return policy;
     return Object.fromEntries(Object.entries(policy).map(([kind, mode]) => [kind, mode === 'auto' ? 'review' : mode]));
 }
 
-function shouldProcessNarrativeIdentityUpdate(update, updatePolicy) {
-    if (updatePolicy === 'manual') return false;
-    if (updatePolicy === 'review') return true;
-    return update?.identityEstablished === true && Number(update.confidence) >= 0.9;
+function shouldProcessNarrativeIdentityUpdate(update, settings) {
+    if (!settings.autoApplyAll && settings.defaultUpdatePolicy === 'manual') return false;
+    if (settings.defaultUpdatePolicy === 'review' && !settings.autoApplyAll) return true;
+    return settings.autoApplyAll
+        || (update?.identityEstablished === true && Number(update.confidence) >= 0.9);
 }
 
 async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, userMessage, narrativeResponse: storedResponse, modelCalls = null }) {
@@ -3005,8 +3006,9 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
     const preTurnManifest = contextManifests.getByOrigin(workspaceId, provenanceId);
     narrativeEntities.captureTurnSnapshot(workspaceId, provenanceId);
     const startedAt = Date.now();
+    const roleplaySettings = roleplay.getSettings(workspaceId);
     const definitions = roleplay.listDefinitions(workspaceId)
-        .filter(definition => definition.enabled && definition.updatePolicy !== 'manual');
+        .filter(definition => definition.enabled && (roleplaySettings.autoApplyAll || definition.updatePolicy !== 'manual'));
     const { RoleplayProgression } = require('../../dist-main/main/features/narrative/roleplay-progression');
     const progression = new RoleplayProgression(db);
     const { RoleplaySkills } = require('../../dist-main/main/features/narrative/roleplay-skills');
@@ -3021,7 +3023,6 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
           AND type IN ('Characters', 'Creatures', 'Locations', 'Items', 'Factions', 'Events', 'Races')
         ORDER BY type, canonicalName COLLATE NOCASE
     `).all(workspaceId);
-    const roleplaySettings = roleplay.getSettings(workspaceId);
     const activeIds = new Set([
         roleplaySettings.playerEntityId,
         scene?.locationId,
@@ -3363,7 +3364,7 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
         routing.requiresFullAnalysis || affectedIds.has(entity.id) || activeIds.has(entity.id)
     );
     const newCharacterProfile = mechanicalDomains.includes('entity')
-        ? describeNewCharacterProfile(progression, skillSystem, workspaceId)
+        ? describeNewCharacterProfile(progression, skillSystem, workspaceId, roleplaySettings.autoApplyAll)
         : null;
     // What rarely changes comes first (rules, then the places around), so a provider that reuses a
     // repeated prefix keeps more of it; the turn itself comes last.
@@ -3476,7 +3477,7 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
     const droppedSceneIds = [];
     db.transaction(() => {
     for (const identityUpdate of routedResult.identityUpdates) {
-        if (!shouldProcessNarrativeIdentityUpdate(identityUpdate, roleplaySettings.defaultUpdatePolicy)) continue;
+        if (!shouldProcessNarrativeIdentityUpdate(identityUpdate, roleplaySettings)) continue;
         if (identityUpdate?.identityEstablished === true && actorIds.has(identityUpdate.entityId)) {
             identityContactCandidates.push({
                 entityId: identityUpdate.entityId,
@@ -3490,7 +3491,8 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
                 workspaceId,
                 provenanceId,
                 identityUpdate,
-                roleplaySettings.defaultUpdatePolicy
+                roleplaySettings.defaultUpdatePolicy,
+                roleplaySettings.autoApplyAll
             );
             if (change) changes.push({ kind: 'entity', ...change });
         } catch (error) {
@@ -3498,11 +3500,15 @@ async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, user
         }
     }
     for (const rawProposal of routedResult.newEntities) {
-        if (!shouldProcessNarrativeEntityProposal(rawProposal, roleplaySettings.defaultUpdatePolicy)) continue;
+        if (!shouldProcessNarrativeEntityProposal(rawProposal, roleplaySettings)) continue;
         const proposal = withNarrativeProposalKeys(rawProposal);
         let change;
         try {
-            change = narrativeEntities.resolveOrPropose(workspaceId, provenanceId, proposal, { sceneLocationId: scene?.locationId, policy: entityCreationFor(roleplaySettings) });
+            change = narrativeEntities.resolveOrPropose(workspaceId, provenanceId, proposal, {
+                sceneLocationId: scene?.locationId,
+                policy: entityCreationFor(roleplaySettings),
+                autoApplyAll: roleplaySettings.autoApplyAll,
+            });
         } catch (error) {
             console.warn('[Narrative State] Ignored invalid new entity:', error.message);
             continue;
@@ -4459,8 +4465,8 @@ function loadGrowthContext(workspaceId, holderIds) {
     return {
         progression,
         skillSystem,
-        progressionContext: narrow(loadNarrativeProgressionContext(progression, workspaceId)),
-        skillsContext: narrow(loadNarrativeSkillsContext(skillSystem, workspaceId))
+        progressionContext: narrow(loadNarrativeProgressionContext(progression, workspaceId, settings.autoApplyAll)),
+        skillsContext: narrow(loadNarrativeSkillsContext(skillSystem, workspaceId, settings.autoApplyAll))
     };
 }
 
@@ -5369,12 +5375,12 @@ const NARRATIVE_SKILLS_PROMPT = `SKILLS: skills.characters are the only characte
 const NARRATIVE_STARTING_PROFILE_PROMPT = `STARTING PROFILE: newCharacterProfile describes this world's levels, attributes and skills. A new Character or individual Creature in newEntities may carry "startingProfile":{"level":integer,"attributes":{"attribute name":integer},"skills":{"skill name":"rank name"}} for who they already are when introduced: a veteran captain, a renowned smith, a frightened child, a beast known for its strength. Fill only what the story shows or clearly implies, and omit everything else: an omitted level stays at 1 and an omitted attribute keeps the world's starting value. Use only attribute names, skill names and ranks listed in newCharacterProfile, keep values inside their ranges, and never describe growth that happens during this turn here. Omit startingProfile entirely for an ordinary person the story says nothing special about.`;
 
 // What a new character's starting profile may use: only parts the world has on and the AI may set.
-function describeNewCharacterProfile(progression, skillSystem, workspaceId) {
+function describeNewCharacterProfile(progression, skillSystem, workspaceId, autoApplyAll = false) {
     const settings = progression.getSettings(workspaceId);
-    const levels = settings.mode === 'levels' && settings.config.policy !== 'manual';
+    const levels = settings.mode === 'levels' && (settings.config.policy !== 'manual' || autoApplyAll);
     const traits = levels ? progression.listTraits(workspaceId) : [];
     const skillSettings = skillSystem.getSettings(workspaceId);
-    const catalog = skillSettings.enabled && skillSettings.config.policy !== 'manual'
+    const catalog = skillSettings.enabled && (skillSettings.config.policy !== 'manual' || autoApplyAll)
         ? skillSystem.listSkills(workspaceId).filter(skill => skill.status === 'confirmed')
         : [];
     if (!levels && !catalog.length) return null;
@@ -5391,9 +5397,9 @@ function describeNewCharacterProfile(progression, skillSystem, workspaceId) {
 }
 
 // Skills reach the analysis only when they are on, the AI may change them, and someone learns.
-function loadNarrativeSkillsContext(skills, workspaceId) {
+function loadNarrativeSkillsContext(skills, workspaceId, autoApplyAll = false) {
     const settings = skills.getSettings(workspaceId);
-    if (!settings.enabled || settings.config.policy === 'manual') return null;
+    if (!settings.enabled || (settings.config.policy === 'manual' && !autoApplyAll)) return null;
     const ids = skills.learningIds(workspaceId);
     return ids.length ? { settings, ids } : null;
 }
@@ -5425,9 +5431,9 @@ function describeNarrativeSkills(skills, workspaceId, context) {
 
 // Progression reaches the analysis only when it is on, its rule lets the AI change it, and
 // someone progresses; everyone else stays a fixed NPC with nothing to report.
-function loadNarrativeProgressionContext(progression, workspaceId) {
+function loadNarrativeProgressionContext(progression, workspaceId, autoApplyAll = false) {
     const settings = progression.getSettings(workspaceId);
-    if (settings.mode === 'off' || settings.config.policy === 'manual') return null;
+    if (settings.mode === 'off' || (settings.config.policy === 'manual' && !autoApplyAll)) return null;
     const ids = progression.progressingIds(workspaceId);
     if (!ids.length) return null;
     const traits = progression.listTraits(workspaceId);

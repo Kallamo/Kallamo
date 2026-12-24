@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { RoleplayProgression } from './roleplay-progression';
 import { RoleplaySkills } from './roleplay-skills';
+import { RoleplaySystem } from './roleplay-system';
 import { findByReference } from './rule-keys';
 
 /** Stored on the proposal by name so the review can read it; written only once the entity exists. */
@@ -20,7 +21,8 @@ export function resolveStartingProfile(db: Database.Database, workspaceId: strin
   const profile: StartingProfile = {};
   const progression = new RoleplayProgression(db);
   const settings = progression.getSettings(workspaceId);
-  if (settings.mode === 'levels' && settings.config.policy !== 'manual') {
+  const roleplaySettings = new RoleplaySystem(db).getSettings(workspaceId);
+  if (settings.mode === 'levels' && (settings.config.policy !== 'manual' || roleplaySettings.autoApplyAll)) {
     const level = Math.round(Number(raw.level));
     const top = settings.config.xp.maxLevel ?? Infinity;
     if (Number.isFinite(level) && level > 1) profile.level = Math.min(level, top);
@@ -35,7 +37,7 @@ export function resolveStartingProfile(db: Database.Database, workspaceId: strin
   }
   const skillSystem = new RoleplaySkills(db);
   const skillSettings = skillSystem.getSettings(workspaceId);
-  if (skillSettings.enabled && skillSettings.config.policy !== 'manual') {
+  if (skillSettings.enabled && (skillSettings.config.policy !== 'manual' || roleplaySettings.autoApplyAll)) {
     const ranks = skillSettings.config.ranks;
     const catalog = skillSystem.listSkills(workspaceId).filter(skill => skill.status === 'confirmed');
     const skills = Object.entries(raw.skills && typeof raw.skills === 'object' ? raw.skills : {}).flatMap(([reference, value]) => {

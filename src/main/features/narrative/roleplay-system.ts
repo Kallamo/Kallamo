@@ -594,8 +594,9 @@ export class RoleplaySystem {
   proposeChange(input: ResourceChangeInput): RoleplayResourceChange {
     const existing = this.getChange(input.workspaceId, input.id);
     if (existing) return existing;
+    const applyAll = this.getSettings(input.workspaceId).autoApplyAll;
     const definition = this.requireDefinition(input.workspaceId, input.definitionId);
-    if (input.source === 'ai' && definition.updatePolicy === 'manual') throw new Error('Resource is manual-only.');
+    if (input.source === 'ai' && definition.updatePolicy === 'manual' && !applyAll) throw new Error('Resource is manual-only.');
     const state = this.listEntityResources(input.workspaceId, input.entityId)
       .find(item => item.definitionId === input.definitionId);
     if (!state) throw new Error('Resource does not apply to this entity.');
@@ -607,7 +608,7 @@ export class RoleplaySystem {
     const nextValue = settleValue(hasDelta ? state.current + Number(input.delta) : Number(input.value), definition, maximum);
     const delta = hasDelta ? roundToDecimals(Number(input.delta), definition.decimals) : roundToDecimals(nextValue - state.current, definition.decimals);
     // A lasting change to a maximum always waits for review, whatever the resource's policy.
-    const status = input.source === 'ai' && (maximumDelta || definition.updatePolicy !== 'automatic') ? 'pending' : 'applied';
+    const status = input.source === 'ai' && !applyAll && (maximumDelta || definition.updatePolicy !== 'automatic') ? 'pending' : 'applied';
     this.db.transaction(() => {
       this.db.prepare(`
         INSERT INTO roleplay_resource_changes (
@@ -885,9 +886,10 @@ export class RoleplaySystem {
     if (existing) return existing;
     const patch = this.normalizeInventoryPatch(input.workspaceId, input.patch);
     this.validateInventoryPatch(input.workspaceId, patch);
-    const policy = this.getSettings(input.workspaceId).defaultUpdatePolicy;
-    if (input.source === 'ai' && policy === 'manual') throw new Error('Inventory updates are manual-only.');
-    const status = input.source === 'manual' || policy === 'automatic' ? 'applied' : 'pending';
+    const settings = this.getSettings(input.workspaceId);
+    const policy = settings.defaultUpdatePolicy;
+    if (input.source === 'ai' && policy === 'manual' && !settings.autoApplyAll) throw new Error('Inventory updates are manual-only.');
+    const status = input.source === 'manual' || policy === 'automatic' || settings.autoApplyAll ? 'applied' : 'pending';
     this.db.transaction(() => {
       this.db.prepare(`
         INSERT INTO roleplay_inventory_changes (
@@ -920,10 +922,11 @@ export class RoleplaySystem {
   }): RoleplaySceneChange {
     const existing = this.getSceneChange(input.workspaceId, input.id);
     if (existing) return existing;
-    const policy = this.getSettings(input.workspaceId).defaultUpdatePolicy;
-    if (input.source === 'ai' && policy === 'manual') throw new Error('Scene updates are manual-only.');
+    const settings = this.getSettings(input.workspaceId);
+    const policy = settings.defaultUpdatePolicy;
+    if (input.source === 'ai' && policy === 'manual' && !settings.autoApplyAll) throw new Error('Scene updates are manual-only.');
     if (input.source === 'ai') input = { ...input, patch: this.dropUnresolvedSceneIds(input.workspaceId, input.patch, input.onDropped) };
-    const status = input.source === 'manual' || policy === 'automatic' ? 'applied' : 'pending';
+    const status = input.source === 'manual' || policy === 'automatic' || settings.autoApplyAll ? 'applied' : 'pending';
     this.db.transaction(() => {
       this.db.prepare(`
         INSERT INTO roleplay_scene_changes (

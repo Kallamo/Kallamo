@@ -284,11 +284,12 @@ export class RoleplaySkills {
     const existing = this.getChange(input.workspaceId, input.id);
     if (existing) return existing;
     const settings = this.getSettings(input.workspaceId);
+    const applyAll = this.roleplay.getSettings(input.workspaceId).autoApplyAll;
     const { config } = settings;
     if (!settings.enabled) return null;
-    if (input.source === 'ai' && config.policy === 'manual') return null;
+    if (input.source === 'ai' && config.policy === 'manual' && !applyAll) return null;
     if (!this.learningIds(input.workspaceId).includes(input.entityId)) return null;
-    const status = input.source === 'ai' && (config.policy === 'review' || input.forceReview) ? 'pending' : 'applied';
+    const status = input.source === 'ai' && !applyAll && (config.policy === 'review' || input.forceReview) ? 'pending' : 'applied';
     const reason = String(input.reason || '');
     let skill = input.skillKey ? this.findSkillByReference(input.workspaceId, input.skillKey) : undefined;
     let kind: SkillChangeKind = input.kind;

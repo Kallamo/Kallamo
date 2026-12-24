@@ -340,9 +340,10 @@ export class RoleplayProgression {
     const existing = this.getChange(input.workspaceId, input.id);
     if (existing) return existing;
     const settings = this.getSettings(input.workspaceId);
+    const applyAll = this.roleplay.getSettings(input.workspaceId).autoApplyAll;
     if (settings.mode === 'off' || (input.kind !== 'xp' && input.kind !== 'attribute')) return null;
     if (!this.progressingIds(input.workspaceId).includes(input.entityId)) return null;
-    if (input.source === 'ai' && settings.config.policy === 'manual') return null;
+    if (input.source === 'ai' && settings.config.policy === 'manual' && !applyAll) return null;
     let delta = Number(input.delta);
     if (!Number.isFinite(delta) || delta === 0) return null;
     let traitId: string | null = null;
@@ -356,7 +357,7 @@ export class RoleplayProgression {
       traitId = this.requireTrait(input.workspaceId, String(input.traitId)).id;
     }
     const before = this.currentValue(input.workspaceId, input.entityId, input.kind, traitId);
-    const status = input.source === 'ai' && settings.config.policy === 'review' ? 'pending' : 'applied';
+    const status = input.source === 'ai' && !applyAll && settings.config.policy === 'review' ? 'pending' : 'applied';
     this.db.transaction(() => {
       this.recordChange({
         id: input.id, workspaceId: input.workspaceId, entityId: input.entityId, kind: input.kind, traitId,

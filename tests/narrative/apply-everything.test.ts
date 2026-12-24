@@ -4,6 +4,9 @@ import { openFullSchemaDatabase, type FullSchemaDatabase } from '../database/ful
 import { DEFAULT_ENTITY_CREATION_POLICY } from '../../src/shared/entity-creation-policy';
 import { RoleplaySystem } from '../../src/main/features/narrative/roleplay-system';
 import { NarrativeStateSystem, type ExtractedNarrativeEvent } from '../../src/main/features/narrative/narrative-state';
+import { RoleplayProgression } from '../../src/main/features/narrative/roleplay-progression';
+import { RoleplaySkills } from '../../src/main/features/narrative/roleplay-skills';
+import { RoleplayConditions } from '../../src/main/features/narrative/roleplay-conditions';
 
 const require = createRequire(import.meta.url);
 const { MIGRATIONS, runDatabaseMigrations } = require('../../src/main/database/migrations.js');
@@ -131,5 +134,135 @@ describe('Apply Everything narrative gates', () => {
     });
     expect(applyAll.decision).toBe('automatic');
     expect(applyAll.record?.status).toBe('approved');
+  });
+});
+
+describe('Apply Everything mechanics', () => {
+  let harness: FullSchemaDatabase;
+  let db: any;
+  let roleplay: RoleplaySystem;
+
+  beforeEach(() => {
+    harness = openFullSchemaDatabase();
+    db = harness.db;
+    const insert = db.prepare(`INSERT INTO entities
+      (id, workspaceId, type, canonicalName, aliases, lore, data, status, createdAt, last_modified)
+      VALUES (?, ?, ?, ?, '[]', '', ?, 'confirmed', 1, 1)`);
+    const entity = (id: string, type: string, name: string, data = '{}') => insert.run(id, WORKSPACE, type, name, data);
+    entity('elias', 'Characters', 'Elias');
+    entity('tess', 'Characters', 'Tess');
+    entity('human', 'Races', 'Human');
+    entity('gate', 'Locations', 'Northern Gate');
+    entity('sword', 'Items', 'Iron Sword', JSON.stringify({ itemNature: 'unique', itemType: 'Weapon' }));
+    entity('potion', 'Items', 'Healing Potion', JSON.stringify({ itemNature: 'type', itemType: 'Consumable' }));
+    entity('wolf-one', 'Creatures', 'Ash Wolf', JSON.stringify({ scope: 'individual' }));
+    entity('wolves', 'Creatures', 'Ash Wolves', JSON.stringify({ scope: 'group' }));
+    db.prepare(`INSERT INTO entity_links (id, workspaceId, fromId, relType, toId, createdAt)
+      VALUES ('race-elias', ?, 'elias', 'is_race', 'human', 1)`).run(WORKSPACE);
+    roleplay = new RoleplaySystem(db);
+    roleplay.saveSettings(WORKSPACE, {
+      playerEntityId: 'elias', locationEntityId: 'gate', defaultUpdatePolicy: 'manual', autoApplyAll: true,
+    });
+  });
+
+  afterEach(() => harness.close());
+
+  test('overrides Manual policy for resources, inventory, and scene without lifting maximum limits', () => {
+    const health = roleplay.saveDefinition(WORKSPACE, {
+      name: 'Health', key: 'health', color: '#dc2626', minimum: 0, maximum: 100,
+      appliesTo: ['Characters'], updatePolicy: 'manual', aiChangesMaximum: true,
+    });
+    roleplay.setTargetValue(WORKSPACE, health.id, 'entity', 'elias', { current: 100 });
+    expect(roleplay.proposeChange({
+      id: 'resource-apply-all', workspaceId: WORKSPACE, definitionId: health.id, entityId: 'elias',
+      delta: -20, maximumDelta: 5, source: 'ai', provenanceId: 'turn-resource',
+    }).status).toBe('applied');
+    expect(roleplay.listEntityResources(WORKSPACE, 'elias')[0]).toMatchObject({ current: 80, maximum: 105 });
+
+    roleplay.saveDefinition(WORKSPACE, { ...health, aiChangesMaximum: false });
+    expect(() => roleplay.proposeChange({
+      id: 'maximum-forbidden', workspaceId: WORKSPACE, definitionId: health.id, entityId: 'elias',
+      delta: 0, maximumDelta: 5, source: 'ai', provenanceId: 'turn-maximum',
+    })).toThrow('cannot change this maximum');
+
+    db.prepare(`INSERT INTO entity_links (id, workspaceId, fromId, relType, toId, metadata_json, createdAt)
+      VALUES ('potion-elias', ?, 'potion', 'carried_by', 'elias', '{"quantity":2}', 1)`).run(WORKSPACE);
+    expect(roleplay.proposeInventoryChange({
+      id: 'inventory-apply-all', workspaceId: WORKSPACE, source: 'ai', provenanceId: 'turn-inventory',
+      patch: { itemId: 'potion', fromHolderId: 'elias', toHolderId: 'tess', quantity: 1 },
+    }).status).toBe('applied');
+    expect(roleplay.listInventory(WORKSPACE, 'tess')).toEqual(expect.arrayContaining([
+      expect.objectContaining({ itemId: 'potion', quantity: 1 }),
+    ]));
+
+    expect(roleplay.proposeSceneChange({
+      id: 'scene-apply-all', workspaceId: WORKSPACE, source: 'ai', provenanceId: 'turn-scene',
+      patch: { locationId: 'gate', participantIds: ['elias', 'tess'] },
+    }).status).toBe('applied');
+    expect(roleplay.getScene(WORKSPACE)?.participantIds).toEqual(['elias', 'tess']);
+  });
+
+  test('keeps progression mode and direction switches authoritative', () => {
+    const progression = new RoleplayProgression(db);
+    const current = progression.getSettings(WORKSPACE);
+    progression.saveSettings(WORKSPACE, {
+      mode: 'levels',
+      config: {
+        ...current.config, policy: 'manual',
+        xp: { ...current.config.xp, aiOnlyAdds: true },
+        attributes: { ...current.config.attributes, aiRaises: false, aiLowers: false },
+      },
+    });
+    progression.setMembers(WORKSPACE, [{ targetType: 'everyone', targetId: '' }]);
+    const trait = progression.listTraits(WORKSPACE)[0];
+    const input = { workspaceId: WORKSPACE, entityId: 'elias', source: 'ai' as const, provenanceId: 'turn-progress' };
+    expect(progression.proposeChange({ ...input, id: 'xp-add', kind: 'xp', delta: 100 }).status).toBe('applied');
+    expect(progression.proposeChange({ ...input, id: 'xp-drop', kind: 'xp', delta: -100 })).toBeNull();
+    expect(progression.proposeChange({ ...input, id: 'attribute-raise', kind: 'attribute', traitId: trait.id, delta: 1 })).toBeNull();
+    expect(progression.proposeChange({ ...input, id: 'attribute-lower', kind: 'attribute', traitId: trait.id, delta: -1 })).toBeNull();
+    progression.saveSettings(WORKSPACE, { mode: 'off' });
+    expect(progression.proposeChange({ ...input, id: 'xp-off', kind: 'xp', delta: 100 })).toBeNull();
+  });
+
+  test('keeps skill enablement, assignment, rank, and creation switches authoritative', () => {
+    const skills = new RoleplaySkills(db);
+    const current = skills.getSettings(WORKSPACE);
+    skills.saveSettings(WORKSPACE, {
+      enabled: true,
+      config: { ...current.config, policy: 'manual', aiAssigns: true, aiRaises: false, aiLowers: false, aiCreates: false },
+    });
+    skills.setMembers(WORKSPACE, [{ targetType: 'everyone', targetId: '' }]);
+    const skill = skills.saveSkill(WORKSPACE, { name: 'Arcana', key: 'arcana', status: 'confirmed' });
+    const input = { workspaceId: WORKSPACE, entityId: 'elias', source: 'ai' as const, provenanceId: 'turn-skills' };
+    expect(skills.proposeChange({ ...input, id: 'skill-assign', kind: 'assign', skillKey: 'arcana', rank: 0 })?.status).toBe('applied');
+    skills.setEntitySkill(WORKSPACE, 'elias', skill.id, null);
+    skills.saveSettings(WORKSPACE, { config: { ...skills.getSettings(WORKSPACE).config, aiAssigns: false } });
+    expect(skills.proposeChange({ ...input, id: 'skill-assign-disabled', kind: 'assign', skillKey: 'arcana', rank: 0 })).toBeNull();
+    skills.setEntitySkill(WORKSPACE, 'elias', skill.id, 0);
+    expect(skills.proposeChange({ ...input, id: 'skill-raise', kind: 'rank', skillKey: 'arcana', direction: 1 })).toBeNull();
+    expect(skills.proposeChange({ ...input, id: 'skill-lower', kind: 'rank', skillKey: 'arcana', direction: -1 })).toBeNull();
+    expect(skills.proposeChange({ ...input, id: 'skill-create', kind: 'create', name: 'New Skill', rank: 0 })).toBeNull();
+    skills.saveSettings(WORKSPACE, { enabled: false });
+    expect(skills.proposeChange({ ...input, id: 'skill-disabled', kind: 'assign', skillKey: 'arcana', rank: 0 })).toBeNull();
+  });
+
+  test('keeps condition enablement and creation switches authoritative', () => {
+    const conditions = new RoleplayConditions(db);
+    conditions.saveSettings(WORKSPACE, { enabled: true, updatePolicy: 'manual', aiCreates: false });
+    const bleeding = conditions.saveDefinition(WORKSPACE, {
+      name: 'Bleeding', key: 'bleeding', color: '#a855f7', description: 'Loses health.', status: 'confirmed',
+    });
+    const input = { workspaceId: WORKSPACE, entityId: 'elias', source: 'ai' as const, provenanceId: 'turn-conditions' };
+    expect(conditions.proposeChange({
+      ...input, id: 'condition-start', condition: 'bleeding', kind: 'start',
+    })?.status).toBe('applied');
+    expect(conditions.listActive(WORKSPACE, ['elias'])).toEqual(expect.arrayContaining([
+      expect.objectContaining({ conditionId: bleeding.id }),
+    ]));
+    expect(conditions.proposeChange({
+      ...input, id: 'condition-create', condition: 'Curse', kind: 'start', create: { description: 'A curse.' },
+    })).toBeNull();
+    conditions.saveSettings(WORKSPACE, { enabled: false });
+    expect(conditions.proposeChange({ ...input, id: 'condition-disabled', condition: 'bleeding', kind: 'end' })).toBeNull();
   });
 });

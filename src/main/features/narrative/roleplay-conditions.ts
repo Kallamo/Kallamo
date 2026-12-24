@@ -202,8 +202,9 @@ export class RoleplayConditions {
     const existing = this.getChange(input.workspaceId, input.id);
     if (existing) return existing;
     const settings = this.getSettings(input.workspaceId);
+    const applyAll = this.roleplay.getSettings(input.workspaceId).autoApplyAll;
     if (!settings.enabled) return null;
-    if (input.source === 'ai' && settings.updatePolicy === 'manual') return null;
+    if (input.source === 'ai' && settings.updatePolicy === 'manual' && !applyAll) return null;
     let definition = findByReference(this.allDefinitions(input.workspaceId), input.condition);
     let created = false;
     if (!definition) {
@@ -223,7 +224,7 @@ export class RoleplayConditions {
       kind = 'extend';
     }
     if ((kind === 'extend' || kind === 'end') && !active) return null;
-    const status = input.source === 'ai' && (created || settings.updatePolicy === 'review') ? 'pending' : 'applied';
+    const status = input.source === 'ai' && !applyAll && (created || settings.updatePolicy === 'review') ? 'pending' : 'applied';
     this.db.transaction(() => {
       if (created) definition = this.saveDefinition(input.workspaceId, { name: definition!.name, description: definition!.description, status: 'proposed' });
       this.db.prepare(`
