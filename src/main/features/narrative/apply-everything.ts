@@ -172,9 +172,12 @@ export function drainApplyEverything(
         if (result.merge) addMerge(result.merge.sourceId, result.merge.targetId);
         countResult('entity', row.change_id, result.change, result.change.entityId);
       } catch {
-        resolve('entity', row.change_id,
-          () => entities.resolveChange(workspaceId, row.change_id, 'approved'),
-          () => entities.resolveChange(workspaceId, row.change_id, 'rejected'), row.entity_id);
+        try {
+          countResult('entity', row.change_id, entities.resolveChange(workspaceId, row.change_id, 'rejected'), row.entity_id);
+        } catch {
+          report.rejected += 1;
+          upsertChange('entity', row.change_id, 'rejected', row.entity_id);
+        }
       }
     }
   };

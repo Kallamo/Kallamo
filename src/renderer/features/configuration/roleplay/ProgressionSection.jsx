@@ -371,7 +371,7 @@ export function PolicyBlock({ label, help, value, onChange, autoApplyAll = false
       <SegmentedControl label={label} value={effectivePolicy(value, autoApplyAll)} onChange={async selected => {
         if (selected === APPLY_EVERYTHING) return onAutoApplyAll?.(true);
         if (autoApplyAll) await onAutoApplyAll?.(false);
-        onChange(selected);
+        return onChange(selected);
       }} options={POLICY_OPTIONS} />
     </div>
   );

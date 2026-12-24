@@ -188,12 +188,12 @@ export default function ResourceModal({ initial, levels = false, onCancel, onSav
                   AI: {POLICY_LABEL[shownPolicy]}<ChevronDown aria-hidden="true" className="ml-1 h-3.5 w-3.5" />
                 </Button>
                 <Menu anchorRef={policyRef} open={policyOpen} onClose={() => setPolicyOpen(false)} label="How the AI changes it" className="w-56">
-                  {POLICY_OPTIONS.map(option => <MenuItem key={option.value} label={option.label} checked={shownPolicy === option.value} onSelect={() => {
+                  {POLICY_OPTIONS.map(option => <MenuItem key={option.value} label={option.label} checked={shownPolicy === option.value} onSelect={async () => {
                     setPolicyOpen(false);
                     const selection = policySelection(draft.updatePolicy, autoApplyAll, option.value);
-                    if (selection.autoApplyAll) onAutoApplyAll?.(true);
+                    if (selection.autoApplyAll) await onAutoApplyAll?.(true);
                     else {
-                      if (autoApplyAll) onAutoApplyAll?.(false);
+                      if (autoApplyAll) await onAutoApplyAll?.(false);
                       set({ updatePolicy: selection.storedPolicy });
                     }
                   }} />)}

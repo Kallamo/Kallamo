@@ -499,4 +499,26 @@ describe('Apply Everything drain', () => {
     expect(review.data._enrichPending).toBeUndefined();
     expect(locked.data._enrichPending).toEqual(pending);
   });
+
+  test('rejects an entity merge failure without approving a duplicate', () => {
+    const value = {
+      referenceId: 'new:selka', name: 'Selka Venn', type: 'Characters', decision: 'new',
+      identityEstablished: true, confidence: 0.5, description: 'A known person.', excerpt: 'Selka.',
+    };
+    const insert = db.prepare(`INSERT INTO entities
+      (id, workspaceId, type, canonicalName, aliases, lore, data, status, createdAt, last_modified)
+      VALUES (?, ?, 'Characters', 'Selka Venn', '[]', '', '{}', ?, 1, 1)`);
+    insert.run('provisional', WORKSPACE, 'proposed');
+    insert.run('known', WORKSPACE, 'confirmed');
+    db.prepare(`INSERT INTO roleplay_entity_changes
+      (workspace_id, change_id, entity_id, created_entity, payload_json, status, provenance_id, created_at, resolved_at)
+      VALUES (?, 'merge-failure', 'provisional', 1, ?, 'pending', 'turn-merge', 1, NULL)`)
+      .run(WORKSPACE, JSON.stringify(value));
+    roleplay.saveSettings(WORKSPACE, { autoApplyAll: true });
+    entitiesStore.mergeEntity = () => { throw new Error('merge failed'); };
+    drain({ backlog: true });
+    expect(db.prepare("SELECT status FROM roleplay_entity_changes WHERE change_id = 'merge-failure'").get().status)
+      .toBe('rejected');
+    expect(db.prepare("SELECT COUNT(*) AS count FROM entities WHERE workspaceId = ? AND canonicalName = 'Selka Venn'").get(WORKSPACE).count).toBe(1);
+  });
 });

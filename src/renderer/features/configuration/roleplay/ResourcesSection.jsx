@@ -123,7 +123,7 @@ export default function ResourcesSection({ workspaceId, api, showToast, definiti
           onPolicy={setAllPolicies}
           perms={[
             { on: anyActive, label: 'Changes values' },
-            { on: definitions.some(definition => definition.aiChangesMaximum && definition.updatePolicy !== 'manual'), label: 'Changes maximums' }
+            { on: definitions.some(definition => definition.aiChangesMaximum && (autoApplyAll || definition.updatePolicy !== 'manual')), label: 'Changes maximums' }
           ]}
           note={exceptions.length ? exceptions.map(definition => `${definition.name}: ${POLICY_LABEL[definition.updatePolicy]}`).join(' · ') : null}
         >

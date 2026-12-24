@@ -201,7 +201,8 @@ describe('Narrative Event Ledger SQLite repository', () => {
       { id: 'conversation_threads_v1' },
       { id: 'narrative_turn_purge_marks_v1' },
       { id: 'worldbuild_knowledge_workplace_source_v1' },
-      { id: 'entity_update_origins_story_v1' }
+      { id: 'entity_update_origins_story_v1' },
+      { id: 'roleplay_apply_everything_v1' }
     ]);
     expect(db.prepare('PRAGMA table_info(entity_links)').all()).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: 'metadata_json', type: 'TEXT' })

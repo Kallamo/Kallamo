@@ -20,7 +20,7 @@ const POLICY_HELP = {
 async function selectPolicy(value, autoApplyAll, onPolicy, onAutoApplyAll) {
   if (value === APPLY_EVERYTHING) return onAutoApplyAll?.(true);
   if (autoApplyAll) await onAutoApplyAll?.(false);
-  onPolicy(value);
+  return onPolicy(value);
 }
 
 /** The head of a rules tab: what it is, an optional on/off, and its main action. */
