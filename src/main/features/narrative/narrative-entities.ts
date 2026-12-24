@@ -387,12 +387,16 @@ export class NarrativeEntitySystem {
 
     const confirmed = this.exactMatches(workspaceId, proposal, true);
     const exact = confirmed.length ? confirmed : this.exactMatches(workspaceId, proposal, false);
-    const candidates = exact.length ? exact : this.mayAlreadyExist(workspaceId, proposal);
+    const provisional = this.provisionalEntity(workspaceId, change);
+    const allCandidates = exact.length ? exact : this.mayAlreadyExist(workspaceId, proposal);
+    const otherCandidates = provisional
+      ? allCandidates.filter(candidate => candidate.id !== provisional)
+      : allCandidates;
+    const candidates = otherCandidates.length ? otherCandidates : allCandidates;
     if (candidates.length > 1) {
       return { change: this.resolveChange(workspaceId, changeId, 'rejected') };
     }
 
-    const provisional = this.provisionalEntity(workspaceId, change);
     if (candidates.length === 1) {
       const target = candidates[0];
       let merge: { sourceId: string; targetId: string } | undefined;
