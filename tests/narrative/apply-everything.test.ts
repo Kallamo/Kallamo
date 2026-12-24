@@ -529,4 +529,66 @@ describe('Apply Everything drain', () => {
       .toBe('rejected');
     expect(db.prepare("SELECT COUNT(*) AS count FROM entities WHERE workspaceId = ? AND canonicalName = 'Selka Venn'").get(WORKSPACE).count).toBe(1);
   });
+
+  test('rechecks hard limits when draining queued mechanics', () => {
+    const health = roleplay.saveDefinition(WORKSPACE, {
+      name: 'Health', key: 'health', color: '#dc2626', minimum: 0, maximum: 100,
+      appliesTo: ['Characters'], updatePolicy: 'review', aiChangesMaximum: true,
+    });
+    roleplay.setTargetValue(WORKSPACE, health.id, 'entity', 'elias', { current: 100 });
+    roleplay.proposeChange({
+      id: 'maximum-backlog', workspaceId: WORKSPACE, definitionId: health.id, entityId: 'elias',
+      delta: 0, maximumDelta: 5, source: 'ai', provenanceId: 'turn-maximum-backlog',
+    });
+    roleplay.saveDefinition(WORKSPACE, { ...health, aiChangesMaximum: false });
+
+    const progression = new RoleplayProgression(db);
+    const progressSettings = progression.getSettings(WORKSPACE);
+    progression.saveSettings(WORKSPACE, {
+      mode: 'levels',
+      config: { ...progressSettings.config, policy: 'review', xp: { ...progressSettings.config.xp, aiOnlyAdds: false } },
+    });
+    progression.setMembers(WORKSPACE, [{ targetType: 'everyone', targetId: '' }]);
+    progression.proposeChange({
+      id: 'xp-backlog', workspaceId: WORKSPACE, entityId: 'elias', kind: 'xp', delta: -100,
+      source: 'ai', provenanceId: 'turn-xp-backlog',
+    });
+    progression.saveSettings(WORKSPACE, { config: { ...progression.getSettings(WORKSPACE).config, xp: { ...progression.getSettings(WORKSPACE).config.xp, aiOnlyAdds: true } } });
+
+    const skills = new RoleplaySkills(db);
+    const skillSettings = skills.getSettings(WORKSPACE);
+    skills.saveSettings(WORKSPACE, {
+      enabled: true,
+      config: { ...skillSettings.config, policy: 'review', aiCreates: true },
+    });
+    skills.setMembers(WORKSPACE, [{ targetType: 'everyone', targetId: '' }]);
+    skills.proposeChange({
+      id: 'skill-backlog', workspaceId: WORKSPACE, entityId: 'elias', kind: 'create', name: 'New Skill', rank: 0,
+      source: 'ai', provenanceId: 'turn-skill-backlog',
+    });
+    skills.saveSettings(WORKSPACE, { config: { ...skills.getSettings(WORKSPACE).config, aiCreates: false } });
+
+    const conditions = new RoleplayConditions(db);
+    conditions.saveSettings(WORKSPACE, { enabled: true, updatePolicy: 'review', aiCreates: true });
+    conditions.proposeChange({
+      id: 'condition-backlog', workspaceId: WORKSPACE, entityId: 'elias', condition: 'Curse', kind: 'start',
+      create: { description: 'A curse.' }, source: 'ai', provenanceId: 'turn-condition-backlog',
+    });
+    conditions.saveSettings(WORKSPACE, { aiCreates: false });
+
+    roleplay.saveSettings(WORKSPACE, { autoApplyAll: true });
+    drain({ backlog: true });
+    const statuses = db.prepare(`SELECT change_id, status FROM roleplay_resource_changes
+      WHERE change_id = 'maximum-backlog'
+      UNION ALL SELECT change_id, status FROM roleplay_progress_changes WHERE change_id = 'xp-backlog'
+      UNION ALL SELECT change_id, status FROM roleplay_skill_changes WHERE change_id = 'skill-backlog'
+      UNION ALL SELECT change_id, status FROM roleplay_condition_changes WHERE change_id = 'condition-backlog'`).all();
+    expect(statuses).toEqual(expect.arrayContaining([
+      { change_id: 'maximum-backlog', status: 'rejected' },
+      { change_id: 'xp-backlog', status: 'rejected' },
+      { change_id: 'skill-backlog', status: 'rejected' },
+      { change_id: 'condition-backlog', status: 'rejected' },
+    ]));
+    expect(roleplay.listEntityResources(WORKSPACE, 'elias').find(resource => resource.definitionId === health.id)?.maximum).toBe(100);
+  });
 });

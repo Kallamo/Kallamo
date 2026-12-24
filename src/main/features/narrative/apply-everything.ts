@@ -204,16 +204,66 @@ export function drainApplyEverything(
       table: string;
       approve: (id: string) => any;
       reject: (id: string) => any;
+      validate?: (row: Record<string, any>) => boolean;
     }> = [
-      { kind: 'resource', table: 'roleplay_resource_changes', approve: id => roleplay.resolveChange(workspaceId, id, 'approved'), reject: id => roleplay.resolveChange(workspaceId, id, 'rejected') },
-      { kind: 'progress', table: 'roleplay_progress_changes', approve: id => progression.resolveChange(workspaceId, id, 'approved'), reject: id => progression.resolveChange(workspaceId, id, 'rejected') },
-      { kind: 'skill', table: 'roleplay_skill_changes', approve: id => skills.resolveChange(workspaceId, id, 'approved'), reject: id => skills.resolveChange(workspaceId, id, 'rejected') },
-      { kind: 'condition', table: 'roleplay_condition_changes', approve: id => conditions.resolveChange(workspaceId, id, 'approved'), reject: id => conditions.resolveChange(workspaceId, id, 'rejected') },
+      {
+        kind: 'resource', table: 'roleplay_resource_changes',
+        approve: id => roleplay.resolveChange(workspaceId, id, 'approved'), reject: id => roleplay.resolveChange(workspaceId, id, 'rejected'),
+        validate: row => {
+          const definition = roleplay.listDefinitions(workspaceId).find(item => item.id === row.definition_id);
+          return Boolean(definition?.enabled && (!row.maximum_delta || definition.aiChangesMaximum));
+        },
+      },
+      {
+        kind: 'progress', table: 'roleplay_progress_changes',
+        approve: id => progression.resolveChange(workspaceId, id, 'approved'), reject: id => progression.resolveChange(workspaceId, id, 'rejected'),
+        validate: row => {
+          const settings = progression.getSettings(workspaceId);
+          if (settings.mode === 'off' || !progression.progressingIds(workspaceId).includes(row.entity_id)) return false;
+          if (row.kind === 'xp' && row.delta < 0 && settings.config.xp.aiOnlyAdds) return false;
+          if (row.kind === 'attribute') {
+            if (row.delta > 0 && !settings.config.attributes.aiRaises) return false;
+            if (row.delta < 0 && !settings.config.attributes.aiLowers) return false;
+          }
+          return true;
+        },
+      },
+      {
+        kind: 'skill', table: 'roleplay_skill_changes',
+        approve: id => skills.resolveChange(workspaceId, id, 'approved'), reject: id => skills.resolveChange(workspaceId, id, 'rejected'),
+        validate: row => {
+          const settings = skills.getSettings(workspaceId);
+          if (!settings.enabled || !skills.learningIds(workspaceId).includes(row.entity_id)) return false;
+          const { config } = settings;
+          if (row.kind === 'create' && !config.aiCreates) return false;
+          if (row.kind === 'assign' && !config.aiAssigns) return false;
+          if (row.kind === 'rank') {
+            const step = Math.sign(Number(row.next_rank) - Number(row.previous_rank));
+            if (step > 0 && !config.aiRaises) return false;
+            if (step < 0 && !config.aiLowers) return false;
+          }
+          return true;
+        },
+      },
+      {
+        kind: 'condition', table: 'roleplay_condition_changes',
+        approve: id => conditions.resolveChange(workspaceId, id, 'approved'), reject: id => conditions.resolveChange(workspaceId, id, 'rejected'),
+        validate: row => {
+          const settings = conditions.getSettings(workspaceId);
+          if (!settings.enabled) return false;
+          const definition = conditions.listDefinitions(workspaceId).find(item => item.id === row.condition_id);
+          return definition?.status !== 'proposed' || settings.aiCreates;
+        },
+      },
       { kind: 'inventory', table: 'roleplay_inventory_changes', approve: id => roleplay.resolveInventoryChange(workspaceId, id, 'approved'), reject: id => roleplay.resolveInventoryChange(workspaceId, id, 'rejected') },
       { kind: 'scene', table: 'roleplay_scene_changes', approve: id => roleplay.resolveSceneChange(workspaceId, id, 'approved'), reject: id => roleplay.resolveSceneChange(workspaceId, id, 'rejected') },
     ];
     for (const group of groups) {
       for (const row of pending(group.table)) {
+        if (group.validate && !group.validate(row)) {
+          countResult(group.kind, row.change_id, group.reject(row.change_id), row.entity_id);
+          continue;
+        }
         resolve(group.kind, row.change_id, () => group.approve(row.change_id), () => group.reject(row.change_id), row.entity_id);
       }
       refresh();
