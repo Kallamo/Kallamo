@@ -424,6 +424,9 @@ export class NarrativeEntitySystem {
     if (this.creationMode(settings.entityCreation, proposal) === 'off' || proposal.decision !== 'new' || homeless) {
       return { change: this.resolveChange(workspaceId, changeId, 'rejected') };
     }
+    if (this.revivableMatches(workspaceId, proposal).length > 1) {
+      return { change: this.resolveChange(workspaceId, changeId, 'rejected') };
+    }
     return { change: this.resolveChange(workspaceId, changeId, 'approved') };
   }
 
@@ -826,6 +829,10 @@ export class NarrativeEntitySystem {
 
   // An entity a reverted turn created waits as proposed; the same character arriving again takes it back.
   private findRevivable(workspaceId: string, proposal: NarrativeEntityProposal): EntityRow | undefined {
+    return this.revivableMatches(workspaceId, proposal)[0];
+  }
+
+  private revivableMatches(workspaceId: string, proposal: NarrativeEntityProposal): EntityRow[] {
     const wanted = new Set([proposal.name, ...(proposal.aliases ?? [])].map(normalizeIdentity).filter(Boolean));
     const rows = this.db.prepare(`
       SELECT DISTINCT entities.id, entities.type, entities.canonicalName, entities.aliases FROM entities
@@ -835,7 +842,7 @@ export class NarrativeEntitySystem {
         ON lifecycle.workspace_id = changes.workspace_id AND lifecycle.origin_id = changes.provenance_id
       WHERE entities.workspaceId = ? AND entities.status = 'proposed' AND entities.type = ? AND lifecycle.status != 'active'
     `).all(workspaceId, proposal.type) as EntityRow[];
-    return rows.find(row => [row.canonicalName, ...parseAliases(row.aliases)].map(normalizeIdentity).some(name => wanted.has(name)));
+    return rows.filter(row => [row.canonicalName, ...parseAliases(row.aliases)].map(normalizeIdentity).some(name => wanted.has(name)));
   }
 
   private revive(workspaceId: string, entityId: string): void {

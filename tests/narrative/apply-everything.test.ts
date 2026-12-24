@@ -333,6 +333,22 @@ describe('Apply Everything entities', () => {
     expect(countEntities()).toBe(2);
   });
 
+  test('rejects multiple revivable identities instead of choosing the first', () => {
+    const value = proposal({ referenceId: 'new:revived' });
+    for (const [id, originId] of [['old-a', 'old-one'], ['old-b', 'old-two']]) {
+      insertEntity(id, 'Selka Venn', 'proposed');
+      db.prepare(`INSERT INTO roleplay_entity_changes
+        (workspace_id, change_id, entity_id, created_entity, payload_json, status, provenance_id, created_at, resolved_at)
+        VALUES (?, ?, ?, 1, ?, 'applied', ?, 1, 1)`)
+        .run(WORKSPACE, `change-${id}`, id, JSON.stringify(value), originId);
+      db.prepare(`INSERT INTO narrative_origin_lifecycle (workspace_id, origin_id, status, updated_at)
+        VALUES (?, ?, 'deleted', 1)`).run(WORKSPACE, originId);
+    }
+    insertChange('revive-ambiguous', null, value);
+    expect(system.applyEverythingChange(WORKSPACE, 'revive-ambiguous', () => {}).change.status).toBe('rejected');
+    expect(countEntities()).toBe(2);
+  });
+
   test('rejects sparse and off proposals but applies an enabled alternate classification', () => {
     insertChange('sparse', null, proposal({ identityEstablished: false }));
     expect(system.applyEverythingChange(WORKSPACE, 'sparse', () => {}).change.status).toBe('rejected');
