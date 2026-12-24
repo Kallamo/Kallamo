@@ -4,6 +4,7 @@ import { normalizeLocationSize, type LocationSize } from '../../../shared/locati
 import { loadLocationChain, proposeLocationParent } from '../worldbuild/location-graph';
 import { defaultRaceFor, withFieldDefaults } from '../worldbuild/field-defaults';
 import { applyStartingProfile, resolveStartingProfile, type StartingProfile } from './starting-profile';
+import { RoleplaySystem } from './roleplay-system';
 import { beginReplacement, cancelReplacement, completeReplacement } from './umwelt/story-lifecycle';
 import { retireStoryEntity } from './umwelt/story-entities';
 import { creationKindOf, DEFAULT_ENTITY_CREATION_POLICY, type EntityCreationPolicy } from '../../../shared/entity-creation-policy';
@@ -44,6 +45,7 @@ export interface NarrativeEntityProposal {
 export interface NarrativeEntityContext {
   sceneLocationId?: string | null;
   policy?: EntityCreationPolicy;
+  autoApplyAll?: boolean;
 }
 
 /** What the user chose when the interpreter was unsure: one being or a species, a named or an ordinary item. */
@@ -88,6 +90,7 @@ interface EntityRow {
   canonicalName: string;
   aliases: string;
   data?: string;
+  status?: string;
 }
 
 const AUTO_TYPES = new Set<NarrativeEntityType>(['Characters', 'Creatures']);
@@ -128,6 +131,11 @@ const AUTO_CONFIDENCE = 0.9;
 export class NarrativeEntitySystem {
   constructor(private readonly db: Database.Database) {}
 
+  private creationMode(policy: EntityCreationPolicy, subject: NarrativeEntityProposal): 'off' | 'review' | 'auto' {
+    const kind = creationKindOf(subject);
+    return kind ? policy[kind] : 'review';
+  }
+
   resolveOrPropose(
     workspaceId: string,
     provenanceId: string,
@@ -141,65 +149,73 @@ export class NarrativeEntitySystem {
     const individual = AUTO_TYPES.has(normalized.type) && normalized.scope !== 'group';
     const startingProfile = individual ? resolveStartingProfile(this.db, workspaceId, input.startingProfile) : undefined;
     const proposal = this.withKnownReferences(workspaceId, this.withSuggestedContainer(workspaceId, startingProfile ? { ...normalized, startingProfile } : normalized, context.sceneLocationId));
-
-    const match = proposal.identityEstablished
-      ? this.findExactMatch(workspaceId, proposal)
-      : undefined;
-    if (match) return this.saveChange(workspaceId, changeId, match.id, false, proposal, 'applied', provenanceId);
-
     const policy = context.policy ?? DEFAULT_ENTITY_CREATION_POLICY;
-    const modeOf = (subject: NarrativeEntityProposal) => {
-      const kind = creationKindOf(subject);
-      return kind ? policy[kind] : 'review';
-    };
-    // A doubtful one that would be allowed under its other reading goes to the user rather than away.
-    const mode = modeOf(proposal) === 'off' && proposal.classificationDoubt && modeOf(otherReading(proposal)) !== 'off'
-      ? 'review'
-      : modeOf(proposal);
-    if (mode === 'off') {
-      return this.saveChange(workspaceId, changeId, null, false, { ...proposal, reason: 'The AI does not create this kind of thing in this workspace.' }, 'rejected', provenanceId);
+    const applyAll = context.autoApplyAll === true;
+    let effectiveProposal = proposal;
+    let mode = this.creationMode(policy, proposal);
+    // Apply Everything keeps the caller's reading when it is enabled. If that reading is off,
+    // the alternate reading is used only when it is enabled too.
+    if (proposal.classificationDoubt && mode === 'off') {
+      const alternate = otherReading(proposal);
+      const alternateMode = this.creationMode(policy, alternate);
+      if (alternateMode !== 'off') {
+        if (applyAll) {
+          effectiveProposal = { ...alternate, classificationDoubt: false };
+          mode = alternateMode;
+        } else {
+          mode = 'review';
+        }
+      }
     }
+    if (mode === 'off') {
+      return this.saveChange(workspaceId, changeId, null, false, { ...effectiveProposal, reason: 'The AI does not create this kind of thing in this workspace.' }, 'rejected', provenanceId);
+    }
+    const match = effectiveProposal.identityEstablished
+      ? this.findExactMatch(workspaceId, effectiveProposal)
+      : undefined;
+    if (match) return this.saveChange(workspaceId, changeId, match.id, false, effectiveProposal, 'applied', provenanceId);
     // Linking on a guess would mix the facts of two people unseen, so a name that may be someone
     // already known goes to the user instead.
-    const known = proposal.identityEstablished ? this.mayAlreadyExist(workspaceId, proposal) : [];
+    const known = effectiveProposal.identityEstablished ? this.mayAlreadyExist(workspaceId, effectiveProposal) : [];
     if (known.length) {
       const names = known.slice(0, 3).map(row => row.canonicalName).join(', ');
       const reason = `"${proposal.name}" may be ${names}, already in the world.`;
-      return this.saveChange(workspaceId, changeId, null, false, { ...proposal, decision: 'ambiguous', reason }, 'pending', provenanceId);
+      return this.saveChange(workspaceId, changeId, null, false, { ...effectiveProposal, decision: 'ambiguous', reason }, 'pending', provenanceId);
     }
-    const established = proposal.decision === 'new' && proposal.identityEstablished;
+    const established = effectiveProposal.decision === 'new' && effectiveProposal.identityEstablished;
     // A room or a scene's place is only created inside somewhere the world already has.
-    const homeless = proposal.type === 'Locations' && SCENE_LOCATION_SIZES.has(proposal.size ?? 'place') && !proposal.insideId;
-    const canApply = mode === 'auto'
+    const homeless = effectiveProposal.type === 'Locations' && SCENE_LOCATION_SIZES.has(effectiveProposal.size ?? 'place') && !effectiveProposal.insideId;
+    const canApply = (mode === 'auto' || applyAll)
       && established
-      && proposal.confidence >= AUTO_CONFIDENCE
-      && !proposal.classificationDoubt
+      && (applyAll || effectiveProposal.confidence >= AUTO_CONFIDENCE)
+      && (applyAll || !effectiveProposal.classificationDoubt)
       && !homeless;
 
     if (canApply) {
-      const revived = this.findRevivable(workspaceId, proposal);
+      const revived = this.findRevivable(workspaceId, effectiveProposal);
       const entityId = revived?.id ?? randomUUID();
       if (revived) this.revive(workspaceId, revived.id);
-      else this.createEntity(workspaceId, entityId, proposal, provenanceId, 'confirmed');
-      return this.saveChange(workspaceId, changeId, entityId, true, proposal, 'applied', provenanceId);
+      else this.createEntity(workspaceId, entityId, effectiveProposal, provenanceId, 'confirmed');
+      return this.saveChange(workspaceId, changeId, entityId, true, effectiveProposal, 'applied', provenanceId);
     }
     if (established) {
       // Provisional: the story can name it from this turn on; approval confirms it, rejection removes it.
       const entityId = randomUUID();
-      this.createEntity(workspaceId, entityId, proposal, provenanceId, 'proposed');
-      return this.saveChange(workspaceId, changeId, entityId, true, proposal, 'pending', provenanceId);
+      this.createEntity(workspaceId, entityId, effectiveProposal, provenanceId, 'proposed');
+      return this.saveChange(workspaceId, changeId, entityId, true, effectiveProposal, 'pending', provenanceId);
     }
-    const status = proposal.decision === 'conflicting' ? 'conflicting' : 'pending';
-    return this.saveChange(workspaceId, changeId, null, false, proposal, status, provenanceId);
+    const status = effectiveProposal.decision === 'conflicting' ? 'conflicting' : 'pending';
+    return this.saveChange(workspaceId, changeId, null, false, effectiveProposal, status, provenanceId);
   }
 
   resolveIdentityUpdate(
     workspaceId: string,
     provenanceId: string,
     input: NarrativeEntityIdentityUpdate,
-    updatePolicy: 'manual' | 'review' | 'automatic'
+    updatePolicy: 'manual' | 'review' | 'automatic',
+    autoApplyAll = false
   ): NarrativeEntityChange | undefined {
-    if (updatePolicy === 'manual') return undefined;
+    if (updatePolicy === 'manual' && !autoApplyAll) return undefined;
     const update = normalizeIdentityUpdate(input);
     const changeId = `${provenanceId}:entity-identity:${update.referenceId}`;
     const previous = this.getChange(workspaceId, changeId);
@@ -226,7 +242,7 @@ export class NarrativeEntitySystem {
       && [conflict.canonicalName, ...parseAliases(conflict.aliases)].some(name => normalizeIdentity(name) === normalizeIdentity(desiredCanonicalName))
       ? conflict
       : undefined;
-    if (updatePolicy === 'automatic' && conflict && !mergeInto) return undefined;
+    if (!autoApplyAll && updatePolicy === 'automatic' && conflict && !mergeInto) return undefined;
     const storedUpdate: StoredNarrativeEntityIdentityUpdate = {
       ...update,
       ...(canonicalChanged ? { canonicalName: desiredCanonicalName } : {}),
@@ -238,8 +254,8 @@ export class NarrativeEntitySystem {
         : conflict ? { reason: update.reason || `Identity overlaps with ${conflict.canonicalName}.` } : {})
     };
     const proposal = identityUpdateProposal(entity, storedUpdate, Boolean(conflict && !mergeInto));
-    const canApply = updatePolicy === 'automatic'
-      && update.confidence >= AUTO_CONFIDENCE
+    const canApply = (updatePolicy === 'automatic' || autoApplyAll)
+      && (autoApplyAll || update.confidence >= AUTO_CONFIDENCE)
       && !conflict;
     if (canApply) this.applyIdentityUpdate(workspaceId, storedUpdate);
     return this.saveChange(
@@ -327,6 +343,83 @@ export class NarrativeEntitySystem {
     else if (!match) this.createEntity(workspaceId, entityId, proposal, change.provenanceId, 'confirmed');
     this.updateStatus(workspaceId, changeId, 'applied', entityId, !match);
     return this.getChange(workspaceId, changeId)!;
+  }
+
+  applyEverythingChange(
+    workspaceId: string,
+    changeId: string,
+    mergeEntity: (sourceId: string, targetId: string) => unknown
+  ): { change: NarrativeEntityChange; merge?: { sourceId: string; targetId: string } } {
+    const change = this.getChange(workspaceId, changeId);
+    if (!change) throw new Error('Narrative entity change was not found.');
+    if (change.status === 'applied' || change.status === 'rejected') return { change };
+
+    if (change.identityUpdate) {
+      const update = change.identityUpdate;
+      const source = this.getIdentityTarget(workspaceId, update.entityId);
+      const target = update.mergeIntoId ? this.getIdentityTarget(workspaceId, update.mergeIntoId) : undefined;
+      if (!source || (update.mergeIntoId && !target)) {
+        return { change: this.resolveChange(workspaceId, changeId, 'rejected') };
+      }
+      if (change.status === 'conflicting' && !update.mergeIntoId) {
+        return { change: this.resolveChange(workspaceId, changeId, 'rejected') };
+      }
+      let merge: { sourceId: string; targetId: string } | undefined;
+      if (update.mergeIntoId && target) {
+        mergeEntity(source.id, target.id);
+        merge = { sourceId: source.id, targetId: target.id };
+      }
+      return { change: this.resolveChange(workspaceId, changeId, 'approved'), ...(merge ? { merge } : {}) };
+    }
+
+    let proposal = change.proposal;
+    const settings = new RoleplaySystem(this.db).getSettings(workspaceId);
+    if (proposal.classificationDoubt && this.creationMode(settings.entityCreation, proposal) === 'off') {
+      const alternate = otherReading(proposal);
+      if (this.creationMode(settings.entityCreation, alternate) !== 'off') {
+        proposal = { ...alternate, classificationDoubt: false };
+        this.saveProposal(workspaceId, changeId, proposal);
+      }
+    }
+    if (!proposal.identityEstablished) {
+      return { change: this.resolveChange(workspaceId, changeId, 'rejected') };
+    }
+
+    const confirmed = this.exactMatches(workspaceId, proposal, true);
+    const exact = confirmed.length ? confirmed : this.exactMatches(workspaceId, proposal, false);
+    const candidates = exact.length ? exact : this.mayAlreadyExist(workspaceId, proposal);
+    if (candidates.length > 1) {
+      return { change: this.resolveChange(workspaceId, changeId, 'rejected') };
+    }
+
+    const provisional = this.provisionalEntity(workspaceId, change);
+    if (candidates.length === 1) {
+      const target = candidates[0];
+      let merge: { sourceId: string; targetId: string } | undefined;
+      if (provisional && provisional !== target.id) {
+        mergeEntity(provisional, target.id);
+        merge = { sourceId: provisional, targetId: target.id };
+        this.revive(workspaceId, target.id);
+        if (proposal.startingProfile) {
+          applyStartingProfile(this.db, workspaceId, target.id, proposal.startingProfile, change.provenanceId);
+        }
+      } else if (provisional === target.id) {
+        return { change: this.resolveChange(workspaceId, changeId, 'approved') };
+      } else {
+        this.revive(workspaceId, target.id);
+      }
+      const created = change.createdEntity && change.entityId === target.id;
+      this.updateStatus(workspaceId, changeId, 'applied', target.id, created);
+      return { change: this.getChange(workspaceId, changeId)!, ...(merge ? { merge } : {}) };
+    }
+
+    const homeless = proposal.type === 'Locations'
+      && SCENE_LOCATION_SIZES.has(proposal.size ?? 'place')
+      && !proposal.insideId;
+    if (this.creationMode(settings.entityCreation, proposal) === 'off' || proposal.decision !== 'new' || homeless) {
+      return { change: this.resolveChange(workspaceId, changeId, 'rejected') };
+    }
+    return { change: this.resolveChange(workspaceId, changeId, 'approved') };
   }
 
   markOrigin(workspaceId: string, originId: string, status: 'active' | 'superseded' | 'deleted', replacementOriginId?: string): void {
@@ -691,7 +784,12 @@ export class NarrativeEntitySystem {
 
   // A provisional entity of an active turn is already in the story, so its name counts as known.
   private findExactMatch(workspaceId: string, proposal: NarrativeEntityProposal): EntityRow | undefined {
-    return this.entitiesIn(workspaceId, 'story').find(row => namedAs(row, proposal));
+    return this.exactMatches(workspaceId, proposal, false)[0];
+  }
+
+  private exactMatches(workspaceId: string, proposal: NarrativeEntityProposal, confirmedOnly: boolean): EntityRow[] {
+    return this.entitiesIn(workspaceId, 'story')
+      .filter(row => namedAs(row, proposal) && (!confirmedOnly || row.status !== 'proposed'));
   }
 
   /**
@@ -717,7 +815,7 @@ export class NarrativeEntitySystem {
     const where = set === 'story'
       ? `(status != 'proposed' OR ${created("AND changes.status = 'pending' AND COALESCE(lifecycle.status, 'active') = 'active'")})`
       : `status = 'proposed' AND NOT ${created('')}`;
-    return this.db.prepare(`SELECT id, type, canonicalName, aliases FROM entities WHERE workspaceId = ? AND ${where}`)
+    return this.db.prepare(`SELECT id, type, canonicalName, aliases, status FROM entities WHERE workspaceId = ? AND ${where}`)
       .all(workspaceId) as EntityRow[];
   }
 

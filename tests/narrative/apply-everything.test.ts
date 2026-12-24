@@ -7,6 +7,7 @@ import { NarrativeStateSystem, type ExtractedNarrativeEvent } from '../../src/ma
 import { RoleplayProgression } from '../../src/main/features/narrative/roleplay-progression';
 import { RoleplaySkills } from '../../src/main/features/narrative/roleplay-skills';
 import { RoleplayConditions } from '../../src/main/features/narrative/roleplay-conditions';
+import { NarrativeEntitySystem, type NarrativeEntityProposal } from '../../src/main/features/narrative/narrative-entities';
 
 const require = createRequire(import.meta.url);
 const { MIGRATIONS, runDatabaseMigrations } = require('../../src/main/database/migrations.js');
@@ -264,5 +265,111 @@ describe('Apply Everything mechanics', () => {
     })).toBeNull();
     conditions.saveSettings(WORKSPACE, { enabled: false });
     expect(conditions.proposeChange({ ...input, id: 'condition-disabled', condition: 'bleeding', kind: 'end' })).toBeNull();
+  });
+});
+
+describe('Apply Everything entities', () => {
+  let harness: FullSchemaDatabase;
+  let db: any;
+  let system: NarrativeEntitySystem;
+
+  beforeEach(() => {
+    harness = openFullSchemaDatabase();
+    db = harness.db;
+    system = new NarrativeEntitySystem(db);
+  });
+
+  afterEach(() => harness.close());
+
+  const insertEntity = (id: string, name: string, status = 'confirmed', type = 'Characters', data = '{}') => {
+    db.prepare(`INSERT INTO entities
+      (id, workspaceId, type, canonicalName, aliases, lore, loreDocumentId, data, status, createdAt, last_modified)
+      VALUES (?, ?, ?, ?, '[]', '', NULL, ?, ?, 1, 1)`)
+      .run(id, WORKSPACE, type, name, data, status);
+  };
+
+  const proposal = (overrides: Partial<NarrativeEntityProposal> = {}): NarrativeEntityProposal => ({
+    referenceId: 'new:selka', name: 'Selka Venn', type: 'Characters', decision: 'new',
+    identityEstablished: true, confidence: 0.5, description: 'A known person.', excerpt: 'Selka.',
+    ...overrides,
+  });
+
+  const insertChange = (changeId: string, entityId: string | null, value: NarrativeEntityProposal, status = 'pending') => {
+    db.prepare(`INSERT INTO roleplay_entity_changes
+      (workspace_id, change_id, entity_id, created_entity, payload_json, status, provenance_id, created_at, resolved_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'turn-entity', 1, NULL)`)
+      .run(WORKSPACE, changeId, entityId, entityId ? 1 : 0, JSON.stringify(value), status);
+  };
+
+  const countEntities = () => (db.prepare('SELECT COUNT(*) AS count FROM entities WHERE workspaceId = ?').get(WORKSPACE) as { count: number }).count;
+
+  test('merges provisional duplicates onto the unique confirmed match', () => {
+    const value = proposal();
+    insertEntity('provisional-one', 'Selka Venn', 'proposed');
+    insertEntity('provisional-two', 'Selka Venn', 'proposed');
+    insertChange('change-one', 'provisional-one', value);
+    insertChange('change-two', 'provisional-two', { ...value, referenceId: 'new:selka-again' });
+    insertEntity('known', 'Selka Venn');
+    const merge = (sourceId: string, targetId: string) => {
+      expect(targetId).toBe('known');
+      db.prepare('DELETE FROM entities WHERE id = ?').run(sourceId);
+    };
+    const first = system.applyEverythingChange(WORKSPACE, 'change-one', merge);
+    const second = system.applyEverythingChange(WORKSPACE, 'change-two', merge);
+    expect(first.merge).toEqual({ sourceId: 'provisional-one', targetId: 'known' });
+    expect(second.merge).toEqual({ sourceId: 'provisional-two', targetId: 'known' });
+    expect(second.change).toMatchObject({ status: 'applied', entityId: 'known' });
+    expect(countEntities()).toBe(1);
+  });
+
+  test('rejects zero or multiple possible matches without creating duplicates', () => {
+    insertEntity('selka-a', 'Selka Venn');
+    insertEntity('selka-b', 'Selka Venn');
+    insertChange('ambiguous', null, proposal({ name: 'Selka', decision: 'ambiguous' }));
+    insertChange('zero', null, proposal({ referenceId: 'new:unknown', name: 'Unknown', decision: 'ambiguous' }));
+    expect(system.applyEverythingChange(WORKSPACE, 'ambiguous', () => {}).change.status).toBe('rejected');
+    expect(system.applyEverythingChange(WORKSPACE, 'zero', () => {}).change.status).toBe('rejected');
+    expect(countEntities()).toBe(2);
+  });
+
+  test('rejects sparse and off proposals but applies an enabled alternate classification', () => {
+    insertChange('sparse', null, proposal({ identityEstablished: false }));
+    expect(system.applyEverythingChange(WORKSPACE, 'sparse', () => {}).change.status).toBe('rejected');
+    expect(countEntities()).toBe(0);
+
+    const roleplay = new RoleplaySystem(db);
+    roleplay.saveSettings(WORKSPACE, { entityCreation: { ...DEFAULT_ENTITY_CREATION_POLICY, characters: 'off' } });
+    insertChange('off', null, proposal({ referenceId: 'new:off' }));
+    expect(system.applyEverythingChange(WORKSPACE, 'off', () => {}).change.status).toBe('rejected');
+
+    roleplay.saveSettings(WORKSPACE, { entityCreation: { ...DEFAULT_ENTITY_CREATION_POLICY, ordinary: 'off', named: 'auto' } });
+    insertChange('alternate', null, proposal({
+      referenceId: 'new:lantern', name: 'Storm Lantern', type: 'Items', itemNature: 'type', classificationDoubt: true,
+    }));
+    const alternate = system.applyEverythingChange(WORKSPACE, 'alternate', () => {});
+    expect(alternate.change).toMatchObject({ status: 'applied' });
+    expect(alternate.change.proposal.itemNature).toBe('unique');
+  });
+
+  test('rejects homeless locations and merges identity updates safely', () => {
+    const roleplay = new RoleplaySystem(db);
+    roleplay.saveSettings(WORKSPACE, { entityCreation: { ...DEFAULT_ENTITY_CREATION_POLICY, places: 'auto' } });
+    insertChange('homeless', null, proposal({ referenceId: 'new:place', name: 'Back Room', type: 'Locations', size: 'place' }));
+    expect(system.applyEverythingChange(WORKSPACE, 'homeless', () => {}).change.status).toBe('rejected');
+    expect(countEntities()).toBe(0);
+
+    insertEntity('hooded', 'The hooded stranger');
+    insertEntity('selka', 'Selka Venn');
+    const identity = system.resolveIdentityUpdate(WORKSPACE, 'turn-identity', {
+      referenceId: 'id:hooded', entityId: 'hooded', canonicalName: 'Selka Venn', excerpt: 'It was Selka.',
+      confidence: 0.98, identityEstablished: true,
+    }, 'review')!;
+    const merged = system.applyEverythingChange(WORKSPACE, identity.id, (sourceId, targetId) => {
+      expect(sourceId).toBe('hooded');
+      expect(targetId).toBe('selka');
+      db.prepare('DELETE FROM entities WHERE id = ?').run(sourceId);
+    });
+    expect(merged.merge).toEqual({ sourceId: 'hooded', targetId: 'selka' });
+    expect(merged.change).toMatchObject({ status: 'applied', entityId: 'selka' });
   });
 });
