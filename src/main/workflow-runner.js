@@ -2959,6 +2959,13 @@ function drainApplyEverythingForWorkspace(workspaceId, provenanceId, override = 
     return drainApplyEverything(db, workspaceId, options);
 }
 
+function drainEnrichmentFinalization(workspaceId) {
+    const { drainApplyEverything } = require('../../dist-main/main/features/narrative/apply-everything');
+    const narrative = drainApplyEverything(db, workspaceId, { entitiesStore, provenancePrefix: 'entity-update:' });
+    const enrichment = drainApplyEverything(db, workspaceId, { entitiesStore, backlog: true, enrichmentOnly: true });
+    return { narrative, enrichment };
+}
+
 async function updateRoleplayStateWithSystemAi({ workspaceId, provenanceId, userMessage, narrativeResponse: storedResponse, modelCalls = null, drain: drainOverride = null, fill: fillOverride = null }) {
     const drainCurrentTurn = originId => drainApplyEverythingForWorkspace(workspaceId, originId, drainOverride);
     const fillSheets = fillOverride ?? fillNewEntitySheets;
@@ -7456,8 +7463,13 @@ async function cleanLoreToBackground(workspaceId, { entityIds = null, progressCa
 // A sheet set to open takes the change at once; any other waits in its review with what it cites.
 function stageSheetProposals({ workspaceId, entity, proposedData, proposedLinks, evidenceEntries, runId }) {
     const fresh = entitiesStore.getEntity(entity.id) || entity;
-    if ((fresh.data?.aiPolicy || 'review') === 'open') {
+    const policy = fresh.data?.aiPolicy || 'review';
+    if (policy === 'locked') return 'locked';
+    const { RoleplaySystem } = require('../../dist-main/main/features/narrative/roleplay-system');
+    const autoApplyAll = new RoleplaySystem(db).getSettings(workspaceId).autoApplyAll;
+    if (policy === 'open' || autoApplyAll) {
         const nextData = { ...(fresh.data || {}) };
+        delete nextData._enrichPending;
         for (const [field, proposal] of Object.entries(proposedData)) {
             if (field.startsWith('customFields.')) {
                 nextData.customFields = { ...(nextData.customFields || {}), [field.slice('customFields.'.length)]: proposal.value };
@@ -8094,6 +8106,8 @@ async function enrichEntities(workspaceId, progressCallback = null, { entityIds 
             let parsed = decodeEntityUpdate({ changes: changes.filter(change => change && typeof change === 'object') });
 
             const policy = ent.data?.aiPolicy || 'review';
+            const { RoleplaySystem } = require('../../dist-main/main/features/narrative/roleplay-system');
+            const autoApplyAll = new RoleplaySystem(db).getSettings(workspaceId).autoApplyAll;
             const incoming = (parsed.data && typeof parsed.data === 'object') ? parsed.data : {};
             const validEvidenceIds = new Set(includedEvidence.map(entry => entry.id));
             const readProposal = (raw) => {
@@ -8495,7 +8509,7 @@ async function enrichEntities(workspaceId, progressCallback = null, { entityIds 
                 continue;
             }
 
-            if (policy === 'open') {
+            if (policy === 'open' || autoApplyAll) {
                 // Clears any review staged while the entity was on 'review'.
                 const nextData = { ...(ent.data || {}) };
                 delete nextData._enrichPending;
@@ -8574,6 +8588,10 @@ async function enrichEntities(workspaceId, progressCallback = null, { entityIds 
     const tokenUsage = updateState.finishRun(runId, runStatus);
     try { clearImportSources(workspaceId); }
     catch (error) { console.warn('[Enrich] Imported passages could not be cleared:', error.message); }
+    const finalization = drainEnrichmentFinalization(workspaceId);
+    for (const id of finalization.enrichment.acceptedIds) {
+        if (stagedIds.delete(id)) updatedIds.add(id);
+    }
     const updated = updatedIds.size;
     const staged = [...stagedIds].filter(id => !updatedIds.has(id)).length;
     return {
@@ -10019,6 +10037,8 @@ module.exports = {
     runWorkflow,
     updateRoleplayStateWithSystemAi,
     redirectApplyEverythingHandoff,
+    stageSheetProposals,
+    drainEnrichmentFinalization,
     closeRoleplayScene,
     roleplayClockLabel,
     executeAgenticRagLoop,

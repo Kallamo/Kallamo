@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { openFullSchemaDatabase, type FullSchemaDatabase } from '../database/full-schema-harness';
 import { setWorkspaceExperienceMode } from '../../src/main/features/narrative/mode-orchestration';
 import { RoleplaySystem } from '../../src/main/features/narrative/roleplay-system';
+import { NarrativeStateSystem } from '../../src/main/features/narrative/narrative-state';
 import { emptyApplyEverythingReport } from '../../src/main/features/narrative/apply-everything';
 
 const require = createRequire(import.meta.url);
@@ -31,7 +32,7 @@ describe('Apply Everything workflow integration', () => {
 
     const databasePath = require.resolve('../../src/main/database.js');
     cached.set(databasePath, require.cache[databasePath]);
-    require.cache[databasePath] = { exports: db } as any;
+    require.cache[databasePath] = { id: databasePath, filename: databasePath, loaded: true, exports: db } as any;
     const rolePath = require.resolve('../../src/main/features/ai-engine/role-resolver.js');
     cached.set(rolePath, require.cache[rolePath]);
     const role = require(rolePath);
@@ -46,6 +47,9 @@ describe('Apply Everything workflow integration', () => {
     const workflowPath = require.resolve('../../src/main/workflow-runner.js');
     cached.set(workflowPath, require.cache[workflowPath]);
     delete require.cache[workflowPath];
+    const entitiesPath = require.resolve('../../src/main/entities.js');
+    cached.set(entitiesPath, require.cache[entitiesPath]);
+    delete require.cache[entitiesPath];
     workflow = require(workflowPath);
   });
 
@@ -94,5 +98,62 @@ describe('Apply Everything workflow integration', () => {
     expect(handoff.referenceIds.get('ref')).toBe('target');
     expect([...handoff.allowedEntityIds]).toEqual(['target']);
     expect([...handoff.actorIds]).toEqual(['target']);
+  });
+
+  test('applies Review enrichment immediately but leaves Locked sheets pending', () => {
+    const pending = { data: { description: { value: 'Before' } } };
+    const insert = db.prepare(`INSERT INTO entities
+      (id, workspaceId, type, canonicalName, aliases, lore, data, status, createdAt, last_modified)
+      VALUES (?, ?, 'Characters', ?, '[]', '', ?, 'confirmed', 1, 1)`);
+    insert.run('review-sheet', WORKSPACE, 'Review', JSON.stringify({ aiPolicy: 'review', _enrichPending: pending }));
+    insert.run('locked-sheet', WORKSPACE, 'Locked', JSON.stringify({ aiPolicy: 'locked', _enrichPending: pending }));
+    const review = db.prepare('SELECT * FROM entities WHERE id = ?').get('review-sheet');
+    const locked = db.prepare('SELECT * FROM entities WHERE id = ?').get('locked-sheet');
+    workflow.stageSheetProposals({
+      workspaceId: WORKSPACE, entity: review,
+      proposedData: { description: { value: 'After' } }, proposedLinks: [], evidenceEntries: [], runId: 'run-one',
+    });
+    workflow.stageSheetProposals({
+      workspaceId: WORKSPACE, entity: locked,
+      proposedData: { description: { value: 'After' } }, proposedLinks: [], evidenceEntries: [], runId: 'run-one',
+    });
+    const updatedReview = db.prepare('SELECT data FROM entities WHERE id = ?').get('review-sheet');
+    const updatedLocked = db.prepare('SELECT data FROM entities WHERE id = ?').get('locked-sheet');
+    expect(JSON.parse(updatedReview.data).description).toBe('After');
+    expect(JSON.parse(updatedReview.data)._enrichPending).toBeUndefined();
+    expect(JSON.parse(updatedLocked.data)._enrichPending).toEqual(pending);
+  });
+
+  test('drains entity-update narratives and remaining enrichment at finalization', () => {
+    const pending = { data: { description: { value: 'Before' } } };
+    db.prepare(`INSERT INTO entities
+      (id, workspaceId, type, canonicalName, aliases, lore, data, status, createdAt, last_modified)
+      VALUES ('review-sheet', ?, 'Characters', 'Review', '[]', '', ?, 'confirmed', 1, 1)`)
+      .run(WORKSPACE, JSON.stringify({ aiPolicy: 'review', _enrichPending: pending }));
+    db.prepare(`INSERT INTO entities
+      (id, workspaceId, type, canonicalName, aliases, lore, data, status, createdAt, last_modified)
+      VALUES ('locked-sheet', ?, 'Characters', 'Locked', '[]', '', ?, 'confirmed', 1, 1)`)
+      .run(WORKSPACE, JSON.stringify({ aiPolicy: 'locked', _enrichPending: pending }));
+    const narrative = new NarrativeStateSystem(db);
+    const event = {
+      type: 'custom', description: 'Worldbuild update suggestion.', excerpt: 'A sheet changed.',
+      participantIds: ['elias'], confidence: 0.85,
+      operations: [{
+        type: 'knowledge', subjectId: 'elias',
+        proposition: { subjectId: 'guild', predicate: 'sheet-update', object: 'The sheet changed.' },
+        category: 'world-lore', acquisition: 'participant', confidence: 0.85,
+      }],
+    };
+    narrative.createEvent({
+      workspaceId: WORKSPACE, originId: 'entity-update:review-sheet:owner', interpreterId: 'system-model',
+      originType: 'worldbuild-update', forceReview: true, updatePolicy: 'review',
+      allowedEntityIds: new Set(['elias', 'guild', 'review-sheet', 'locked-sheet']), event,
+    });
+    new RoleplaySystem(db).saveSettings(WORKSPACE, { autoApplyAll: true });
+    workflow.drainEnrichmentFinalization(WORKSPACE);
+    const record = narrative.listEvents(WORKSPACE).find(item => item.proposal.evidence[0]?.originId === 'entity-update:review-sheet:owner');
+    expect(record?.status).toBe('approved');
+    expect(JSON.parse(db.prepare('SELECT data FROM entities WHERE id = ?').get('review-sheet').data)._enrichPending).toBeUndefined();
+    expect(JSON.parse(db.prepare('SELECT data FROM entities WHERE id = ?').get('locked-sheet').data)._enrichPending).toEqual(pending);
   });
 });
