@@ -18,6 +18,7 @@ export interface RoleplaySettings {
   scenarioName: string;
   scenarioSummary: string;
   defaultUpdatePolicy: RoleplayUpdatePolicy;
+  autoApplyAll: boolean;
   entityCreation: EntityCreationPolicy;
 }
 
@@ -222,6 +223,7 @@ export class RoleplaySystem {
       scenarioName: String(row?.scenario_name ?? ''),
       scenarioSummary: String(row?.scenario_summary ?? ''),
       defaultUpdatePolicy: normalizePolicy(row?.default_update_policy),
+      autoApplyAll: Number(row?.auto_apply_all ?? 0) === 1,
       entityCreation: normalizeEntityCreationPolicy(row?.entity_creation_json)
     };
   }
@@ -234,8 +236,8 @@ export class RoleplaySystem {
     this.db.prepare(`
       INSERT INTO roleplay_workspace_settings (
         workspace_id, player_entity_id, location_entity_id, active_scene_id,
-        scenario_name, scenario_summary, default_update_policy, entity_creation_json, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        scenario_name, scenario_summary, default_update_policy, entity_creation_json, auto_apply_all, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(workspace_id) DO UPDATE SET
         player_entity_id = excluded.player_entity_id,
         location_entity_id = excluded.location_entity_id,
@@ -244,10 +246,11 @@ export class RoleplaySystem {
         scenario_summary = excluded.scenario_summary,
         default_update_policy = excluded.default_update_policy,
         entity_creation_json = excluded.entity_creation_json,
+        auto_apply_all = excluded.auto_apply_all,
         updated_at = excluded.updated_at
     `).run(workspaceId, next.playerEntityId, next.locationEntityId, next.activeSceneId,
       next.scenarioName, next.scenarioSummary, normalizePolicy(next.defaultUpdatePolicy),
-      JSON.stringify(normalizeEntityCreationPolicy(next.entityCreation)), Date.now());
+      JSON.stringify(normalizeEntityCreationPolicy(next.entityCreation)), next.autoApplyAll ? 1 : 0, Date.now());
     if (Object.hasOwn(input, 'playerEntityId')) {
       const repository = new NarrativeSceneRepository(this.db);
       const scene = repository.getActive(workspaceId);

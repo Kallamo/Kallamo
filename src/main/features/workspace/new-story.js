@@ -281,6 +281,7 @@ function createNewStoryService(deps) {
       scenarioName: settings.scenarioName,
       scenarioSummary: settings.scenarioSummary,
       defaultUpdatePolicy: settings.defaultUpdatePolicy,
+      autoApplyAll: settings.autoApplyAll,
       locationEntityId: startLocation ? idMap.get(startLocation) || null : null,
     });
     if (!hasTable(db, 'roleplay_time_state')) return;

@@ -1884,6 +1884,14 @@ const MIGRATIONS = [
       if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'entity_update_origins'").get()) return;
       db.exec('ALTER TABLE entity_update_origins ADD COLUMN story_made INTEGER');
     }
+  },
+  {
+    id: 'roleplay_apply_everything_v1',
+    up: (db) => db.exec(`
+      ALTER TABLE roleplay_workspace_settings
+      ADD COLUMN auto_apply_all INTEGER NOT NULL DEFAULT 0
+      CHECK (auto_apply_all IN (0, 1));
+    `)
   }
 ];
 

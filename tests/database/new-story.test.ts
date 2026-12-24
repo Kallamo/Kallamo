@@ -225,6 +225,28 @@ describe('starting a new story', () => {
     expect(await svc.start('guided', {})).toEqual({ id: 'evenwell-copy', guided: true });
   });
 
+  test('copies Apply Everything independently of the stored update policy', async () => {
+    chat('ws', 'The Lighthouse');
+    let copied: any;
+    const { svc } = service({
+      roleplay: () => ({
+        getSettings: () => ({
+          scenarioName: 'Night watch', scenarioSummary: '', defaultUpdatePolicy: 'manual',
+          locationEntityId: null, autoApplyAll: true,
+        }),
+        saveSettings: (workspaceId: string, settings: Record<string, unknown>) => {
+          copied = { workspaceId, settings };
+        },
+      }),
+    });
+
+    const { id } = await svc.start('ws', {});
+    expect(copied).toMatchObject({
+      workspaceId: id,
+      settings: { autoApplyAll: true, defaultUpdatePolicy: 'manual' },
+    });
+  });
+
   test('a copy that fails is removed, and the workspace it came from stays', async () => {
     chat('ws', 'The Lighthouse');
     const { svc, purged } = service({ importPayload: () => ({ success: false, error: 'broken package' }) });
