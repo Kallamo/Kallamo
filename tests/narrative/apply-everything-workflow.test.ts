@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { openFullSchemaDatabase, type FullSchemaDatabase } from '../database/full-schema-harness';
 import { setWorkspaceExperienceMode } from '../../src/main/features/narrative/mode-orchestration';
 import { RoleplaySystem } from '../../src/main/features/narrative/roleplay-system';
-import { NarrativeStateSystem } from '../../src/main/features/narrative/narrative-state';
+import { NarrativeStateSystem, type ExtractedNarrativeEvent } from '../../src/main/features/narrative/narrative-state';
 import { emptyApplyEverythingReport } from '../../src/main/features/narrative/apply-everything';
 
 const require = createRequire(import.meta.url);
@@ -135,7 +135,7 @@ describe('Apply Everything workflow integration', () => {
       VALUES ('locked-sheet', ?, 'Characters', 'Locked', '[]', '', ?, 'confirmed', 1, 1)`)
       .run(WORKSPACE, JSON.stringify({ aiPolicy: 'locked', _enrichPending: pending }));
     const narrative = new NarrativeStateSystem(db);
-    const event = {
+    const event: ExtractedNarrativeEvent = {
       type: 'custom', description: 'Worldbuild update suggestion.', excerpt: 'A sheet changed.',
       participantIds: ['elias'], confidence: 0.85,
       operations: [{
